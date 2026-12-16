@@ -25,14 +25,20 @@ for d in $agents; do [ -f "$d/mine/SKILL.md" ] || fail "mine not linked in $d"; 
 # A locked skill is downloaded at its commit, then dropped everywhere when it leaves the lock.
 repo=$HOME/src
 mkdir -p "$repo/skills/remote"
-echo v1 >"$repo/skills/remote/SKILL.md"
+printf -- '---\nname: remote\n---\nv1\n' >"$repo/skills/remote/SKILL.md"
 git -C "$repo" init -q && git -C "$repo" add . && git -C "$repo" -c user.name=t -c user.email=t@t commit -qm v1
 commit=$(git -C "$repo" rev-parse HEAD)
-echo v2 >"$repo/skills/remote/SKILL.md"
+printf -- '---\nname: remote\n---\nv2\n' >"$repo/skills/remote/SKILL.md"
 git -C "$repo" -c user.name=t -c user.email=t@t commit -qam v2
 echo "remote file://$repo skills/remote $commit" >"$HOME/.config/kit/skills.lock"
 "$kit" sync 2>/dev/null
-for d in $agents; do [ "$(cat "$d/remote/SKILL.md")" = v1 ] || fail "remote not at pinned commit in $d"; done
+for d in $agents; do grep -qx v1 "$d/remote/SKILL.md" || fail "remote not at pinned commit in $d"; done
+! grep -q disable-model-invocation "$HOME/.config/kit/skills/remote/SKILL.md" || fail "remote marked manual"
+
+# A manual skill is refetched with model invocation turned off in its frontmatter.
+echo "remote file://$repo skills/remote $commit manual" >"$HOME/.config/kit/skills.lock"
+"$kit" sync 2>/dev/null
+[ "$(sed -n 2p "$HOME/.claude/skills/remote/SKILL.md")" = "disable-model-invocation: true" ] || fail "manual flag missing"
 : >"$HOME/.config/kit/skills.lock"
 "$kit" sync 2>/dev/null
 [ ! -e "$HOME/.config/kit/skills/remote" ] || fail "remote still in kit"
