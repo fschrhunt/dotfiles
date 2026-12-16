@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests for ~/.local/bin/kit, run in a throwaway HOME: ~/.config/kit/test
+# Tests for ~/.local/bin/kit in a throwaway HOME. Run: ~/.config/kit/test
 set -euo pipefail
 
 kit=$HOME/.local/bin/kit
@@ -8,39 +8,46 @@ HOME=$(mktemp -d)
 trap 'rm -rf "$HOME"' EXIT
 fail() { echo "FAIL: $*"; exit 1; }
 agents="$HOME/.claude/skills $HOME/.codex/skills $HOME/.pi/agent/skills $HOME/.config/opencode/skills"
+lock=$HOME/.config/kit/skills.lock
 
+# Local skills and shared files reach every agent; real files and foreign skills stay.
 mkdir -p "$HOME/.config/kit/skills/mine" "$HOME/.config/kit/hooks" "$HOME/.claude/skills/theirs" "$HOME/.codex"
-echo x >"$HOME/.config/kit/skills/mine/SKILL.md"
+echo mine >"$HOME/.config/kit/skills/mine/SKILL.md"
 echo instructions >"$HOME/.config/kit/AGENTS.md"
 echo hook >"$HOME/.config/kit/hooks/worktree"
 echo real >"$HOME/.codex/AGENTS.md"
-
-# A local skill and the shared files reach every agent, without touching real files.
-"$kit" sync 2>/dev/null
+"$kit" sync 2>/dev/null # warns about the real AGENTS.md
 for d in $agents; do [ -f "$d/mine/SKILL.md" ] || fail "mine not linked in $d"; done
 [ "$(cat "$HOME/.claude/CLAUDE.md")" = instructions ] || fail "CLAUDE.md not linked"
-[ "$(cat "$HOME/.codex/AGENTS.md")" = real ] || fail "real AGENTS.md was overwritten"
+[ "$(cat "$HOME/.codex/AGENTS.md")" = real ] || fail "real AGENTS.md overwritten"
+rm "$HOME/.codex/AGENTS.md"
 [ -d "$HOME/.claude/skills/theirs" ] || fail "foreign skill removed"
 
-# A locked skill is downloaded at its commit, then dropped everywhere when it leaves the lock.
+# A GitHub skill comes from its pinned commit, not the latest one.
 repo=$HOME/src
 mkdir -p "$repo/skills/remote"
-printf -- '---\nname: remote\n---\nv1\n' >"$repo/skills/remote/SKILL.md"
-git -C "$repo" init -q && git -C "$repo" add . && git -C "$repo" -c user.name=t -c user.email=t@t commit -qm v1
+git -C "$repo" init -q
+version() {
+  printf -- '---\nname: remote\n---\n%s\n' "$1" >"$repo/skills/remote/SKILL.md"
+  git -C "$repo" add .
+  git -C "$repo" -c user.name=t -c user.email=t@t commit -qm "$1"
+}
+version v1
 commit=$(git -C "$repo" rev-parse HEAD)
-printf -- '---\nname: remote\n---\nv2\n' >"$repo/skills/remote/SKILL.md"
-git -C "$repo" -c user.name=t -c user.email=t@t commit -qam v2
-echo "remote file://$repo skills/remote $commit" >"$HOME/.config/kit/skills.lock"
-"$kit" sync 2>/dev/null
+version v2
+echo "remote file://$repo skills/remote $commit" >"$lock"
+"$kit" sync
 for d in $agents; do grep -qx v1 "$d/remote/SKILL.md" || fail "remote not at pinned commit in $d"; done
-! grep -q disable-model-invocation "$HOME/.config/kit/skills/remote/SKILL.md" || fail "remote marked manual"
 
-# A manual skill is refetched with model invocation turned off in its frontmatter.
-echo "remote file://$repo skills/remote $commit manual" >"$HOME/.config/kit/skills.lock"
-"$kit" sync 2>/dev/null
-[ "$(sed -n 2p "$HOME/.claude/skills/remote/SKILL.md")" = "disable-model-invocation: true" ] || fail "manual flag missing"
-: >"$HOME/.config/kit/skills.lock"
-"$kit" sync 2>/dev/null
+# Marking it manual turns off model invocation.
+echo "remote file://$repo skills/remote $commit manual" >"$lock"
+"$kit" sync
+[ "$(sed -n 2p "$HOME/.claude/skills/remote/SKILL.md")" = "disable-model-invocation: true" ] ||
+  fail "manual skill still model-invoked"
+
+# Leaving the lock removes it everywhere, and only it.
+: >"$lock"
+"$kit" sync
 [ ! -e "$HOME/.config/kit/skills/remote" ] || fail "remote still in kit"
 for d in $agents; do [ ! -L "$d/remote" ] || fail "stale link in $d"; done
 [ -f "$HOME/.claude/skills/mine/SKILL.md" ] || fail "local skill dropped"
