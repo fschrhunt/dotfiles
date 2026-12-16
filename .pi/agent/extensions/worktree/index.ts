@@ -17,7 +17,7 @@ const leadingCd = /^\s*cd\s+([^\s;&|]+)\s*(&&|;)/;
  * Code's own -w, and older claude/* branches) are local placeholders, so a
  * `git push` from one is blocked. The push's directory is `git -C DIR`, else a leading `cd DIR &&`,
  * else `cwd`. Any failure lets the command through. The same check lives in OpenCode's and Pi's
- * worktree plugins and in ~/.agents/hooks/worktree (Claude Code and Codex); keep the prefixes in sync.
+ * worktree plugins and in ~/.config/kit/hooks/worktree (Claude Code and Codex); keep the prefixes in sync.
  */
 function blockReason(command: string, cwd: string): string | undefined {
   const push = command.match(gitPush);

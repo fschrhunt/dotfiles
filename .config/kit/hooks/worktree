@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# worktree: a PreToolUse hook for Bash, shared by Claude Code and Codex (both link here).
+# worktree: a PreToolUse hook for Bash, shared by Claude Code and Codex (kit links both to it).
 # Agent branch names (codex/*, pi/* and opencode/* from ~/.local/bin/worktree, ask/*, worktree-*
 # from Claude Code's own -w, and older claude/* branches) are local placeholders,
 # so this blocks a `git push` from one: exit 2 with the reason on stderr. The push's directory is

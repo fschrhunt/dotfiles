@@ -1,0 +1,206 @@
+#!/usr/bin/env bash
+# kit: keeps Claude Code, Codex, Pi and OpenCode on the same skills, instructions and hooks,
+# on every machine.
+#
+# The shared copies live in ~/.config/kit, tracked in the dotfiles repo (the home directory).
+# `kit sync` links them into each agent's own folders: every skill in ~/.config/kit/skills, plus
+# the files in file_links below. Skills from GitHub are pinned in ~/.config/kit/skills.lock
+# (one "name git-url path commit" line each) and downloaded by `kit sync`, so only the lock is
+# committed. `kit skill add` and `kit skill remove` commit and push the lock, then run
+# `kit sync` on the other hosts over SSH; a host that is offline catches up on its next sync.
+# MCP servers are tap's job: `kit mcp ...` runs `tap ...`.
+#
+# Keep it runnable by macOS /bin/bash 3.2.
+set -euo pipefail
+
+kit=$HOME/.config/kit
+lock=$kit/skills.lock
+fetched=$kit/.fetched
+hosts="fat mac mini"
+
+usage() {
+  cat <<'EOF'
+usage: kit skill add <github-url>   install a skill everywhere (https://github.com/OWNER/REPO/tree/REF/PATH)
+       kit skill remove <name>      uninstall a GitHub skill everywhere
+       kit skill list               list skills and where they come from
+       kit sync                     make this machine match ~/.config/kit and the lock
+       kit mcp <tap args...>        manage MCP servers with tap (e.g. kit mcp add NAME URL)
+EOF
+}
+
+warn() { printf 'kit: %s\n' "$*" >&2; }
+die() { warn "$*"; exit 1; }
+
+# Agent folders every shared skill is linked into.
+skill_dirs() {
+  printf '%s\n' "$HOME/.claude/skills" "$HOME/.codex/skills" "$HOME/.pi/agent/skills" \
+    "$HOME/.config/opencode/skills"
+}
+
+# Shared files ("source-in-kit agent-path") linked into the agents.
+file_links() {
+  cat <<EOF
+AGENTS.md $HOME/.claude/CLAUDE.md
+AGENTS.md $HOME/.codex/AGENTS.md
+AGENTS.md $HOME/.pi/agent/AGENTS.md
+AGENTS.md $HOME/.config/opencode/AGENTS.md
+hooks/worktree $HOME/.claude/hooks/worktree
+hooks/worktree $HOME/.codex/hooks/worktree
+EOF
+}
+
+# link TARGET PATH: point PATH at TARGET, replacing an old link but never a real file.
+link() {
+  if [ -e "$2" ] && [ ! -L "$2" ]; then
+    warn "skipped $2: a real file is there, not a link"
+    return
+  fi
+  mkdir -p "$(dirname "$2")"
+  ln -sfn "$1" "$2"
+}
+
+# fetch NAME URL PATH COMMIT: download one skill folder into the kit at that commit.
+fetch() {
+  local tmp
+  tmp=$(mktemp -d)
+  git clone -q --filter=blob:none --no-checkout "$2" "$tmp/repo"
+  [ "$3" = . ] || git -C "$tmp/repo" sparse-checkout set "$3"
+  git -C "$tmp/repo" checkout -q "$4"
+  if [ ! -f "$tmp/repo/$3/SKILL.md" ]; then
+    rm -rf "$tmp"
+    die "no SKILL.md at $3 in $2"
+  fi
+  rm -rf "$tmp/repo/.git" "$kit/skills/$1"
+  mkdir -p "$kit/skills" "$fetched"
+  mv "$tmp/repo/$3" "$kit/skills/$1"
+  rm -rf "$tmp"
+  echo "$4" >"$fetched/$1"
+}
+
+# Pull the dotfiles repo when it can fast-forward; otherwise carry on with what is here.
+pull() {
+  [ -d "$HOME/.git" ] && git -C "$HOME" rev-parse -q --verify '@{u}' >/dev/null 2>&1 || return 0
+  git -C "$HOME" pull -q --ff-only 2>/dev/null || warn "could not fast-forward ~; using the local copy"
+}
+
+sync() {
+  pull
+  mkdir -p "$kit/skills"
+  touch "$lock"
+  local name url path commit d skill entry
+  while read -r name url path commit; do
+    case $name in '' | '#'*) continue ;; esac
+    [ -d "$kit/skills/$name" ] && [ "$(cat "$fetched/$name" 2>/dev/null)" = "$commit" ] ||
+      fetch "$name" "$url" "$path" "$commit"
+  done <"$lock"
+  # Drop downloaded skills that left the lock.
+  for entry in "$fetched"/*; do
+    [ -f "$entry" ] || continue
+    name=$(basename "$entry")
+    grep -q "^$name " "$lock" || rm -rf "$kit/skills/$name" "$entry"
+  done
+  for d in $(skill_dirs); do
+    for skill in "$kit"/skills/*/; do
+      [ -f "$skill/SKILL.md" ] || continue
+      link "${skill%/}" "$d/$(basename "$skill")"
+    done
+    # Drop links to kit skills that no longer exist; leave everything else alone.
+    for entry in "$d"/*; do
+      [ -L "$entry" ] && [ ! -e "$entry" ] || continue
+      case $(readlink "$entry") in "$kit"/*) rm "$entry" ;; esac
+    done
+  done
+  while read -r name path; do link "$kit/$name" "$path"; done <<EOF
+$(file_links)
+EOF
+}
+
+# Commit and push the lock, then sync the other hosts.
+publish() {
+  [ -d "$HOME/.git" ] || return 0
+  local rel=.config/kit/skills.lock self h
+  git -C "$HOME" add -- "$rel"
+  git -C "$HOME" diff --cached --quiet -- "$rel" && return 0
+  git -C "$HOME" commit -q -m "$1" -- "$rel"
+  if ! git -C "$HOME" rev-parse -q --verify '@{u}' >/dev/null 2>&1; then
+    warn "committed but not pushed: this branch has no upstream"
+    return 0
+  fi
+  git -C "$HOME" push -q || { warn "push failed; other hosts will not see this yet"; return 0; }
+  self=$(hostname -s | tr '[:upper:]' '[:lower:]')
+  for h in $hosts; do
+    [ "$h" = "$self" ] && continue
+    if ssh -o ConnectTimeout=5 "$h" '~/.local/bin/kit sync' </dev/null; then
+      echo "synced $h"
+    else
+      warn "$h not synced (offline?); it catches up on its next kit sync"
+    fi
+  done
+}
+
+skill_add() {
+  local re='^https://github\.com/([^/]+)/([^/]+)(/tree/([^/]+)(/(.+))?)?/?$'
+  [[ ${1:-} =~ $re ]] || die "expected https://github.com/OWNER/REPO/tree/REF/PATH"
+  local repo=${BASH_REMATCH[2]%.git} ref=${BASH_REMATCH[4]:-HEAD} path=${BASH_REMATCH[6]:-.}
+  local url="https://github.com/${BASH_REMATCH[1]}/$repo" name commit
+  path=${path%/}
+  name=$(basename "$path")
+  [ "$path" = . ] && name=$repo
+  pull
+  touch "$lock"
+  if [ -d "$kit/skills/$name" ] && ! grep -q "^$name " "$lock"; then
+    die "$name is a local skill in $kit/skills; rename or remove it first"
+  fi
+  commit=$(git ls-remote "$url" "$ref" | awk 'NR==1 {print $1}')
+  [ -n "$commit" ] || commit=$ref
+  fetch "$name" "$url" "$path" "$commit"
+  grep -v "^$name " "$lock" >"$lock.tmp" || true
+  echo "$name $url $path $commit" >>"$lock.tmp"
+  mv "$lock.tmp" "$lock"
+  sync
+  echo "installed $name at ${commit:0:12}; files:"
+  (cd "$kit/skills/$name" && find . -type f | sed 's|^\./|  |' | sort)
+  publish "kit: add skill $name"
+}
+
+skill_remove() {
+  local name=${1:-}
+  [ -n "$name" ] || die "usage: kit skill remove <name>"
+  pull
+  grep -q "^$name " "$lock" 2>/dev/null ||
+    die "$name is not a GitHub skill in the lock; delete $kit/skills/$name yourself if it is local"
+  grep -v "^$name " "$lock" >"$lock.tmp" || true
+  mv "$lock.tmp" "$lock"
+  sync
+  echo "removed $name"
+  publish "kit: remove skill $name"
+}
+
+skill_list() {
+  local skill name line
+  for skill in "$kit"/skills/*/; do
+    [ -f "$skill/SKILL.md" ] || continue
+    name=$(basename "$skill")
+    line=$(grep "^$name " "$lock" 2>/dev/null || true)
+    if [ -n "$line" ]; then
+      set -- $line
+      echo "$name  $2/tree/${4:0:12}/$3"
+    else
+      echo "$name  local"
+    fi
+  done
+}
+
+case ${1:-} in
+  sync) sync ;;
+  skill)
+    case ${2:-} in
+      add) skill_add "${3:-}" ;;
+      remove | rm) skill_remove "${3:-}" ;;
+      list | ls) skill_list ;;
+      *) usage; exit 2 ;;
+    esac ;;
+  mcp) shift; exec tap "$@" ;;
+  -h | --help | help) usage ;;
+  *) usage; exit 2 ;;
+esac

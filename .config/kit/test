@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Tests for ~/.local/bin/kit, run in a throwaway HOME: ~/.config/kit/test
+set -euo pipefail
+
+kit=$HOME/.local/bin/kit
+export HOME
+HOME=$(mktemp -d)
+trap 'rm -rf "$HOME"' EXIT
+fail() { echo "FAIL: $*"; exit 1; }
+agents="$HOME/.claude/skills $HOME/.codex/skills $HOME/.pi/agent/skills $HOME/.config/opencode/skills"
+
+mkdir -p "$HOME/.config/kit/skills/mine" "$HOME/.config/kit/hooks" "$HOME/.claude/skills/theirs" "$HOME/.codex"
+echo x >"$HOME/.config/kit/skills/mine/SKILL.md"
+echo instructions >"$HOME/.config/kit/AGENTS.md"
+echo hook >"$HOME/.config/kit/hooks/worktree"
+echo real >"$HOME/.codex/AGENTS.md"
+
+# A local skill and the shared files reach every agent, without touching real files.
+"$kit" sync 2>/dev/null
+for d in $agents; do [ -f "$d/mine/SKILL.md" ] || fail "mine not linked in $d"; done
+[ "$(cat "$HOME/.claude/CLAUDE.md")" = instructions ] || fail "CLAUDE.md not linked"
+[ "$(cat "$HOME/.codex/AGENTS.md")" = real ] || fail "real AGENTS.md was overwritten"
+[ -d "$HOME/.claude/skills/theirs" ] || fail "foreign skill removed"
+
+# A locked skill is downloaded at its commit, then dropped everywhere when it leaves the lock.
+repo=$HOME/src
+mkdir -p "$repo/skills/remote"
+echo v1 >"$repo/skills/remote/SKILL.md"
+git -C "$repo" init -q && git -C "$repo" add . && git -C "$repo" -c user.name=t -c user.email=t@t commit -qm v1
+commit=$(git -C "$repo" rev-parse HEAD)
+echo v2 >"$repo/skills/remote/SKILL.md"
+git -C "$repo" -c user.name=t -c user.email=t@t commit -qam v2
+echo "remote file://$repo skills/remote $commit" >"$HOME/.config/kit/skills.lock"
+"$kit" sync 2>/dev/null
+for d in $agents; do [ "$(cat "$d/remote/SKILL.md")" = v1 ] || fail "remote not at pinned commit in $d"; done
+: >"$HOME/.config/kit/skills.lock"
+"$kit" sync 2>/dev/null
+[ ! -e "$HOME/.config/kit/skills/remote" ] || fail "remote still in kit"
+for d in $agents; do [ ! -L "$d/remote" ] || fail "stale link in $d"; done
+[ -f "$HOME/.claude/skills/mine/SKILL.md" ] || fail "local skill dropped"
+
+echo ok
