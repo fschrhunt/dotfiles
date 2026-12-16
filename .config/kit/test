@@ -44,6 +44,8 @@ echo "remote file://$repo skills/remote $commit manual" >"$lock"
 "$kit" sync
 [ "$(sed -n 2p "$HOME/.claude/skills/remote/SKILL.md")" = "disable-model-invocation: true" ] ||
   fail "manual skill still model-invoked"
+grep -qx '  allow_implicit_invocation: false' "$HOME/.codex/skills/remote/agents/openai.yaml" ||
+  fail "manual skill still implicit in Codex"
 
 # Leaving the lock removes it everywhere, and only it.
 : >"$lock"

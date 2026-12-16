@@ -9,7 +9,9 @@
 #
 # Skills from GitHub are not committed. ~/.config/kit/skills.lock pins each one, a line of
 # "name git-url path commit [manual]", and `kit sync` downloads whatever the lock names. A manual
-# skill gets `disable-model-invocation: true`, so agents run it only when the user invokes it.
+# skill runs only when the user invokes it: Claude Code, Pi and OpenCode read
+# `disable-model-invocation: true` in SKILL.md, and Codex reads `allow_implicit_invocation: false`
+# in agents/openai.yaml.
 # `kit add` and `kit remove` commit and push the lock, then run `kit sync` on the other hosts
 # over SSH. A host that is offline catches up the next time `kit sync` runs there.
 #
@@ -88,19 +90,27 @@ fetch() {
   mv "$tmp/repo/$3" "$kit/skills/$1"
   rm -rf "$tmp"
   if [ "${5:-}" = manual ]; then
-    make_manual "$kit/skills/$1/SKILL.md"
+    make_manual "$kit/skills/$1"
   fi
   echo "$2 $3 $4 ${5:-}" >"$fetched/$1"
 }
 
-# make_manual SKILL.md: set disable-model-invocation: true in the frontmatter.
+# make_manual SKILL-DIR: turn off model invocation for every agent.
 make_manual() {
-  [ "$(head -n 1 "$1")" = --- ] || die "$1 has no frontmatter"
+  local skill=$1/SKILL.md codex=$1/agents/openai.yaml
+  [ "$(head -n 1 "$skill")" = --- ] || die "$skill has no frontmatter"
   awk 'NR == 1 { print; print "disable-model-invocation: true"; front = 1; next }
     front && $0 == "---" { front = 0 }
     front && /^disable-model-invocation:/ { next }
-    { print }' "$1" >"$1.tmp"
-  mv "$1.tmp" "$1"
+    { print }' "$skill" >"$skill.tmp"
+  mv "$skill.tmp" "$skill"
+  mkdir -p "$1/agents"
+  touch "$codex"
+  awk '/^policy:/ { print; print "  allow_implicit_invocation: false"; policy = 1; next }
+    /^[[:space:]]+allow_implicit_invocation:/ { next }
+    { print }
+    END { if (!policy) print "policy:\n  allow_implicit_invocation: false" }' "$codex" >"$codex.tmp"
+  mv "$codex.tmp" "$codex"
 }
 
 # Fast-forward the dotfiles repo from its upstream, if it has one.
