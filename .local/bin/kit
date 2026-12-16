@@ -6,7 +6,7 @@
 # `kit sync` links them into each agent's own folders: every skill in ~/.config/kit/skills, plus
 # the files in file_links below. Skills from GitHub are pinned in ~/.config/kit/skills.lock
 # (one "name git-url path commit" line each) and downloaded by `kit sync`, so only the lock is
-# committed. `kit skill add` and `kit skill remove` commit and push the lock, then run
+# committed. `kit add` and `kit remove` commit and push the lock, then run
 # `kit sync` on the other hosts over SSH; a host that is offline catches up on its next sync.
 # MCP servers are tap's job: `kit mcp ...` runs `tap ...`.
 #
@@ -20,11 +20,12 @@ hosts="fat mac mini"
 
 usage() {
   cat <<'EOF'
-usage: kit skill add <github-url>   install a skill everywhere (https://github.com/OWNER/REPO/tree/REF/PATH)
-       kit skill remove <name>      uninstall a GitHub skill everywhere
-       kit skill list               list skills and where they come from
-       kit sync                     make this machine match ~/.config/kit and the lock
-       kit mcp <tap args...>        manage MCP servers with tap (e.g. kit mcp add NAME URL)
+usage: kit add <github-url>   install a skill everywhere (https://github.com/OWNER/REPO/tree/REF/PATH);
+                             run it again to update the skill to the latest commit
+       kit remove <name>      uninstall a GitHub skill everywhere
+       kit list               list skills and where they come from
+       kit sync               make this machine match ~/.config/kit and the lock
+       kit mcp <tap args...>  manage MCP servers with tap (e.g. kit mcp add NAME URL)
 EOF
 }
 
@@ -165,7 +166,7 @@ skill_add() {
 
 skill_remove() {
   local name=${1:-}
-  [ -n "$name" ] || die "usage: kit skill remove <name>"
+  [ -n "$name" ] || die "usage: kit remove <name>"
   pull
   grep -q "^$name " "$lock" 2>/dev/null ||
     die "$name is not a GitHub skill in the lock; delete $kit/skills/$name yourself if it is local"
@@ -193,13 +194,9 @@ skill_list() {
 
 case ${1:-} in
   sync) sync ;;
-  skill)
-    case ${2:-} in
-      add) skill_add "${3:-}" ;;
-      remove | rm) skill_remove "${3:-}" ;;
-      list | ls) skill_list ;;
-      *) usage; exit 2 ;;
-    esac ;;
+  add) skill_add "${2:-}" ;;
+  remove | rm) skill_remove "${2:-}" ;;
+  list | ls) skill_list ;;
   mcp) shift; exec tap "$@" ;;
   -h | --help | help) usage ;;
   *) usage; exit 2 ;;

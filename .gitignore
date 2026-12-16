@@ -41,7 +41,6 @@
 !/.config/kit/skills/
 /.config/kit/skills/*
 !/.config/kit/skills/ask/
-!/.config/kit/skills/kit/
 !/.config/nvim
 !/.config/opencode/
 /.config/opencode/*
