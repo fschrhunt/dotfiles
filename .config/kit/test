@@ -54,4 +54,14 @@ grep -qx '  allow_implicit_invocation: false' "$HOME/.codex/skills/remote/agents
 for d in $agents; do [ ! -L "$d/remote" ] || fail "stale link in $d"; done
 [ -f "$HOME/.claude/skills/mine/SKILL.md" ] || fail "local skill dropped"
 
+# A lock entry cannot write outside the kit, and a skill's symlinks arrive as plain files.
+echo "../escape file://$repo skills/remote $commit" >"$lock"
+! "$kit" sync 2>/dev/null || fail "accepted a name outside the kit"
+[ ! -e "$HOME/.config/kit/escape" ] || fail "wrote outside the kit"
+ln -s /etc/passwd "$repo/skills/remote/secret"
+git -C "$repo" add . && git -C "$repo" -c user.name=t -c user.email=t@t commit -qm link
+echo "remote file://$repo skills/remote $(git -C "$repo" rev-parse HEAD)" >"$lock"
+"$kit" sync
+[ ! -L "$HOME/.config/kit/skills/remote/secret" ] || fail "symlink checked out as a link"
+
 echo ok

@@ -15,6 +15,10 @@
 # `kit add` and `kit remove` commit and push the lock, then run `kit sync` on the other hosts
 # over SSH. A host that is offline catches up the next time `kit sync` runs there.
 #
+# Downloads are untrusted: git may use only https (and file, for the tests), never prompts,
+# and checks symlinks out as plain files, so a skill cannot point an agent at files outside it.
+# Names and paths from the lock cannot leave ~/.config/kit/skills.
+#
 # MCP servers belong to tap, which every agent already uses: `kit mcp ...` runs `tap ...`.
 #
 # Must run under macOS /bin/bash 3.2.
@@ -24,6 +28,7 @@ kit=$HOME/.config/kit
 lock=$kit/skills.lock
 fetched=$kit/.fetched # per skill: the lock fields it was downloaded with
 hosts="fat mac mini"
+export GIT_ALLOW_PROTOCOL=https:file GIT_TERMINAL_PROMPT=0
 
 usage() {
   cat <<'EOF'
@@ -58,6 +63,12 @@ hooks/worktree $HOME/.codex/hooks/worktree
 EOF
 }
 
+# check_skill NAME PATH: refuse a name or repo path that could escape the kit.
+check_skill() {
+  [[ $1 =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || die "bad skill name: $1"
+  case /$2/ in */../* | //*) die "bad skill path: $2" ;; esac
+}
+
 # locked NAME: print the lock line for NAME; fail if there is none.
 locked() { [ -f "$lock" ] && awk -v n="$1" '$1 == n { print; found = 1 } END { exit !found }' "$lock"; }
 
@@ -79,11 +90,12 @@ link() {
 
 # fetch NAME URL PATH COMMIT [manual]: download one skill folder into the kit at COMMIT.
 fetch() {
+  check_skill "$1" "$3"
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' EXIT
   git clone -q --filter=blob:none --no-checkout "$2" "$tmp/repo"
   [ "$3" = . ] || git -C "$tmp/repo" sparse-checkout set "$3"
-  git -C "$tmp/repo" checkout -q "$4"
+  git -C "$tmp/repo" -c core.symlinks=false checkout -q "$4"
   [ -f "$tmp/repo/$3/SKILL.md" ] || die "no SKILL.md at $3 in $2"
   rm -rf "$tmp/repo/.git" "$kit/skills/$1"
   mkdir -p "$kit/skills" "$fetched"
@@ -195,6 +207,7 @@ cmd_add() {
   path=${path%/}
   name=$(basename "$path")
   [ "$path" = . ] && name=$repo
+  check_skill "$name" "$path"
   pull
   if [ -d "$kit/skills/$name" ] && ! locked "$name" >/dev/null; then
     die "a local skill is already named $name"
