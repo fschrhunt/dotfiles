@@ -3,7 +3,7 @@
 # run it in <repo>/.<agent>/worktrees/<name> on branch <agent>/<name>, based on the latest
 # <remote>/<primary> (or --base REF). The same name reopens the worktree, not the agent session;
 # use the agent's own resume flags for that. Without a name, generator makes one up. ~/.zshrc
-# routes codex, opencode and pi here. The <agent>/ prefix marks the branch as local agent work;
+# and Fish route codex, opencode, mini and Claude's -w here. The <agent>/ prefix marks local work;
 # each agent's `worktree` hook asks agents to rename it before their first push.
 #
 # worktree generator: print a made-up name; ~/.ask/hooks/name names ask's runs with it.
@@ -18,14 +18,13 @@
 # after a rework; --contained also includes worktrees whose commits another branch still holds.
 # Without --yes it only prints the plan.
 # worktree trust [--all] [--quiet] [--root DIR] [DIR...]: record workspace trust for DIR's repo
-# root (or ROOT and every repository under it with --all) in Claude Code, Codex and Pi. Claude and
-# Codex key trust on the repository root; Pi walks up to a parent. Worktrees use the main root.
+# root (or ROOT and every repository under it with --all) in Claude Code and Codex. Both key
+# trust on the repository root. Worktrees use the main root.
 # OpenCode has no workspace trust store: its permissions already control what it may do.
 #
-# The main checkout (~/dev/<project>) is a reference copy: it stays on the primary branch and is
-# never a work target. `-w` refuses to start when it is on another branch unless --base makes the
-# starting point explicit. Launching an agent in the main checkout without -w is refused; pass
-# --here to do it deliberately (a read-only look, or to recover from a checkout you changed).
+# Without -w the agent runs in the current directory. --pass and --here are accepted for
+# compatibility. With -w, the default base is the primary branch even if the main checkout is
+# on another branch; use --base HEAD to start from the current checkout instead.
 # A script, not a shell function, so agents' shells (which drop _-prefixed functions) can run it.
 set -euo pipefail
 
@@ -83,7 +82,7 @@ main_checkout() {
 }
 
 # primary_branch TOP: the branch new work starts from, preferring the remote's default branch and
-# falling back to main, master, then the main checkout's current branch.
+# falling back to main, master, dev, then the main checkout's current branch.
 primary_branch() {
   local top=$1 ref b
   ref=$(git -C "$top" symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null) || ref=
@@ -91,7 +90,7 @@ primary_branch() {
     printf '%s\n' "${ref#origin/}"
     return 0
   fi
-  for b in main master; do
+  for b in main master dev; do
     if git -C "$top" show-ref -q --verify "refs/heads/$b"; then
       printf '%s\n' "$b"
       return 0
@@ -222,45 +221,10 @@ contained_in() {
   return 1
 }
 
-# ask_active: succeed while any ask run holds its lock. Ask keeps a kernel record lock on
-# ~/.ask/runs/*/lock, so trying to lock it from here detects a live run without guessing PIDs.
-ASK_RUNNING=unknown
+# ask_active: succeed while any ask task runs. Ask saves each task's state in its session file, which
+# also covers a task whose worker died, since ask can still resume it in the same checkout.
 ask_active() {
-  if [[ $ASK_RUNNING == unknown ]]; then
-    if command -v python3 >/dev/null 2>&1; then
-      if python3 - <<'PY'
-import fcntl, glob, os, sys
-for path in glob.glob(os.path.join(os.path.expanduser("~"), ".ask", "runs", "*", "lock")):
-    try:
-        f = open(path, "r+")
-    except OSError:
-        continue
-    try:
-        fcntl.lockf(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
-        sys.exit(0)
-    finally:
-        f.close()
-sys.exit(1)
-PY
-      then
-        ASK_RUNNING=yes
-      else
-        ASK_RUNNING=no
-      fi
-    elif command -v lsof >/dev/null 2>&1; then
-      if find "$HOME/.ask/runs" -mindepth 2 -maxdepth 2 -name lock \
-        -exec lsof -t {} + 2>/dev/null | grep -q .; then
-        ASK_RUNNING=yes
-      else
-        ASK_RUNNING=no
-      fi
-    else
-      # Cannot check; keeping ask worktrees is safer than deleting a live one.
-      ASK_RUNNING=yes
-    fi
-  fi
-  [[ $ASK_RUNNING == yes ]]
+  grep -qsE '"state": "(running|retrying)"' "${ASK_HOME:-$HOME/.ask}"/sessions/*/session.json
 }
 
 # worktree_locked TOP PATH: whether PATH is registered and locked in TOP's worktree list.
@@ -283,7 +247,7 @@ worktree_locked() {
 # prune_agent_dirs TOP: remove empty per-agent worktree parents after their last worktree.
 prune_agent_dirs() {
   local top=$1 agent
-  for agent in claude codex opencode pi ask; do
+  for agent in claude codex opencode mini pair ask; do
     if [[ -d $top/.$agent/worktrees ]] && rmdir "$top/.$agent/worktrees" 2>/dev/null; then
       echo "removed empty $top/.$agent/worktrees"
     fi
@@ -355,7 +319,7 @@ clean_repo() {
     case $path in
       */.ask/worktrees/*)
         if ask_active; then
-          clean_keep "$path · ask run active"
+          clean_keep "$path · ask task running"
           continue
         fi
         ;;
@@ -401,9 +365,8 @@ clean_repo() {
     fi
     case $path in
       */.ask/worktrees/*)
-        ASK_RUNNING=unknown
         if ask_active; then
-          clean_keep "$path · ask run active"
+          clean_keep "$path · ask task running"
           continue
         fi
         ;;
@@ -794,8 +757,6 @@ EOF
 claude_config() { printf '%s/.claude.json\n' "$HOME"; }
 # codex_config: the file Codex keeps per-project trust in.
 codex_config() { printf '%s/.codex/config.toml\n' "$HOME"; }
-# pi_config: the file Pi keeps per-project trust in.
-pi_config() { printf '%s/.pi/agent/trust.json\n' "$HOME"; }
 
 # file_mode FILE DEFAULT: FILE's permission bits, or DEFAULT when it does not exist.
 file_mode() {
@@ -910,55 +871,20 @@ trust_codex_store() {
   fi
 }
 
-# pi_trusted FILE ROOT: whether Pi records ROOT as trusted.
-pi_trusted() {
-  local file=$1 root=$2
-  [[ -f $file ]] || return 1
-  jq -e --arg root "$root" '.[$root] == true' "$file" >/dev/null 2>&1
-}
-
-# trust_pi_store QUIET ROOT...: mark each ROOT trusted in Pi's trust store.
-trust_pi_store() {
-  local quiet=$1; shift
-  local file tmp roots_json root mode
-  local -a todo=()
-  file=$(pi_config)
-  for root in "$@"; do
-    pi_trusted "$file" "$root" || todo+=("$root")
-  done
-  ((${#todo[@]})) || return 0
-  command -v jq >/dev/null 2>&1 || { note "trust: jq is required"; return 1; }
-  mkdir -p "$(dirname "$file")" || return 1
-  [[ -f $file ]] || printf '{}\n' >"$file"
-  tmp=$(mktemp "${file}.XXXXXX") || return 1
-  roots_json=$(jq -n --args '$ARGS.positional' "${todo[@]}") || { rm -f "$tmp"; return 1; }
-  jq --argjson roots "$roots_json" '
-    reduce $roots[] as $r (. ; .[$r] = true)
-  ' "$file" >"$tmp" || { rm -f "$tmp"; note "trust: cannot update $file"; return 1; }
-  mode=$(file_mode "$file" 644)
-  chmod "$mode" "$tmp" || { rm -f "$tmp"; return 1; }
-  mv "$tmp" "$file" || { rm -f "$tmp"; return 1; }
-  TRUST_CHANGED=yes
-  if [[ $quiet != yes ]]; then
-    for root in "${todo[@]}"; do echo "trusted $root (pi)"; done
-  fi
-}
-
 # trust_agent AGENT ROOT: pre-trust ROOT for every trust-gated agent before a launch, so the
-# selected one does not prompt and a later launch by another does not either. Codex and Pi then
-# cover their repository's worktrees; OpenCode has no workspace trust store, so it needs nothing.
+# selected one does not prompt and a later launch by another does not either. Codex covers its
+# repository's worktrees; OpenCode and Mini have no workspace trust store, so they need nothing.
 trust_agent() {
   local agent=$1 root=$2
   [[ -n $root ]] || return 0
   trust_claude_store yes "$root" || true
   trust_codex_store yes "$root" || true
-  trust_pi_store yes "$root" || true
   return 0
 }
 
 # trust_main [--all] [--quiet] [DIR...]: record workspace trust for each DIR's repository root,
-# or for ~/dev and every repository under it with --all, in Claude, Codex and Pi. A parent
-# folder's trust does not cover nested repositories for Claude or Codex; Pi walks up to a parent.
+# or for ~/dev and every repository under it with --all, in Claude Code and Codex. A parent
+# folder's trust does not cover nested repositories for Claude or Codex.
 trust_main() {
   local all=no quiet=no base='' root_given=no dir root found
   local -a seen=() roots=()
@@ -1019,7 +945,6 @@ trust_main() {
   TRUST_CHANGED=no
   trust_claude_store "$quiet" "${seen[@]}" || return 1
   trust_codex_store "$quiet" "${seen[@]}" || return 1
-  trust_pi_store "$quiet" "${seen[@]}" || return 1
   if [[ $TRUST_CHANGED == no && $quiet != yes ]]; then
     echo "all trusted"
   fi
@@ -1064,12 +989,17 @@ if [[ $agent != */* && $agent != . && $agent != .. && -n $agent ]] &&
 fi
 
 # Find the helper's options before --, leaving all other arguments in their original order.
+# Base and fetch options belong to the helper only when creating a worktree.
+worktree_requested=false
+for arg in "$@"; do
+  [[ $arg == -- ]] && break
+  if [[ $arg == -w ]]; then worktree_requested=true; break; fi
+done
 args=()
 worktree=false
 name=
 base=
 fetch=yes
-here=false
 while (($#)); do
   case $1 in
     --) args+=("$@"); break ;;
@@ -1080,41 +1010,22 @@ while (($#)); do
       if [[ -n ${1:-} && $1 != -* ]]; then name=$1; shift; fi
       ;;
     --base)
+      if ! $worktree_requested; then args+=("$1"); shift; continue; fi
       shift
       [[ -n ${1:-} ]] || { echo "$agent: --base needs a ref" >&2; exit 1; }
       base=$1
       shift
       ;;
-    --no-fetch) fetch=no; shift ;;
-    --fetch) fetch=yes; shift ;;
-    --here) here=true; shift ;;
+    --no-fetch) if $worktree_requested; then fetch=no; else args+=("$1"); fi; shift ;;
+    --fetch) if $worktree_requested; then fetch=yes; else args+=("$1"); fi; shift ;;
+    --pass | --here) shift ;;
     *) args+=("$1"); shift ;;
   esac
 done
 
 if ! $worktree; then
   cwd=$PWD
-  info=no
-  for arg in ${args[@]+"${args[@]}"}; do
-    case $arg in
-      --help | -h | --version | -V) info=yes ;;
-    esac
-  done
-  if top=$(main_checkout "$cwd" 2>/dev/null) && [[ -n $top ]]; then
-    cwd_top=$(git -C "$cwd" rev-parse --path-format=absolute --show-toplevel 2>/dev/null) || cwd_top=
-    primary=$(primary_branch "$top") || primary=
-    branch=$(git -C "$top" branch --show-current 2>/dev/null) || branch=
-    if [[ $info == no ]] && [[ -n $cwd_top && $cwd_top == "$top" ]]; then
-      if ! $here; then
-        note "$agent: $top is the main checkout; start work with '$agent -w NAME'."
-        note "pass --here to launch an agent here anyway"
-        exit 1
-      fi
-      if [[ -n $primary && $branch != "$primary" ]]; then
-        note "$agent: launching in the main checkout on '${branch:-detached HEAD}'; expected '$primary'"
-      fi
-    fi
-  fi
+  top=$(main_checkout "$cwd" 2>/dev/null) || top=
   if [[ -n ${top:-} ]]; then trust_agent "$agent" "$top" || true; fi
   if $prepare; then
     printf '%s\0' "$(pwd -P)"
@@ -1154,9 +1065,7 @@ fi
 primary=$(primary_branch "$top") || primary=
 current=$(git -C "$top" branch --show-current 2>/dev/null) || current=
 if [[ -z $base && -n $primary && $current != "$primary" ]]; then
-  echo "$agent -w: the main checkout $top is on '${current:-detached HEAD}', not '$primary'." >&2
-  echo "Run 'worktree sync' to put it back, or pass --base REF to start from an explicit ref." >&2
-  exit 1
+  note "$agent -w: starting from $primary; use --base HEAD to start from the current checkout"
 fi
 if [[ -z $base ]]; then
   [[ -n $primary ]] || { echo "$agent -w: no primary branch to start from" >&2; exit 1; }
@@ -1226,7 +1135,10 @@ else
 fi
 echo "$agent: $dir" >&2
 cd "$dir"
-trust_agent "$agent" "$top" || true
+# Keep Claude's automatic trust limited to launches from ~/dev and its subdirectories.
+if [[ $agent != claude || $OLDPWD == "$HOME/dev" || $OLDPWD == "$HOME/dev/"* ]]; then
+  trust_agent "$agent" "$top" || true
+fi
 if $prepare; then
   printf '%s\0' "$(pwd -P)"
   if ((${#args[@]})); then printf '%s\0' "${args[@]}"; fi

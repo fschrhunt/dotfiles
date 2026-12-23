@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # worktree: a PreToolUse hook for Bash, shared by Claude Code and Codex (kit links both to it).
-# Agent branch names (codex/*, pi/* and opencode/* from ~/.local/bin/worktree, ask/*, worktree-*
-# from Claude Code's own -w, and older claude/* branches) are local placeholders,
+# Agent branch names (codex/*, opencode/*, pair/*, mini/* and claude/* from ~/.local/bin/worktree,
+# ask/* and native Claude worktree-* branches) are local placeholders,
 # so this blocks a `git push` from one: exit 2 with the reason on stderr. The push's directory is
 # `git -C DIR`, else a leading `cd DIR &&`, else the hook's cwd. Anything else, or any failure,
-# exits 0 and lets the call through. OpenCode (~/.config/opencode/plugins/worktree) and Pi
-# (~/.pi/agent/extensions/worktree) run the same check in their own plugins; keep the prefixes in sync.
+# exits 0 and lets the call through. OpenCode (~/.config/opencode/plugins/worktree) runs the same
+# check in its own plugin; keep the prefixes in sync.
 input=$(cat)
 [[ $input == *push* ]] || exit 0
 command=$(jq -r '.tool_input.command // empty' <<<"$input" 2>/dev/null) || exit 0
@@ -24,7 +24,7 @@ case $dir in
 esac
 branch=$(git -C "$dir" branch --show-current 2>/dev/null) || exit 0
 case $branch in
-  codex/* | pi/* | opencode/* | ask/* | claude/* | worktree-*)
+  codex/* | opencode/* | pair/* | mini/* | ask/* | claude/* | worktree-*)
     echo "Blocked: '$branch' is a local agent branch name. Before the first push, rename it to say what its commits do, without the agent prefix (git branch -m <name>), then push again." >&2
     exit 2 ;;
 esac

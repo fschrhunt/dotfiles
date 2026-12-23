@@ -4,5 +4,6 @@
 .codex/worktrees/
 .pi/worktrees/
 .opencode/worktrees/
+.mini/worktrees/
 .ask/worktrees/
 .claude/worktrees/

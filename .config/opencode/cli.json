@@ -8,5 +8,12 @@
   },
   "session": {
     "verbosity": "medium"
+  },
+  "mini": {
+    "thinking": "show",
+    "tools": "show",
+    "shell_output": "hide",
+    "turn_summary": "show",
+    "footer": "show"
   }
 }

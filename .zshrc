@@ -38,24 +38,35 @@ fi
 autoload -Uz promptinit && promptinit
 prompt pure 2>/dev/null || PROMPT=$'❯ '
 
-# codex, opencode and pi -w [name]: start in a worktree; see ~/.local/bin/worktree.
-# Claude's own -w works in .claude/worktrees/<name> on branch worktree-<name>.
+# Use -w [name] for a separate checkout per agent. Leave --worktree to the agent.
+# All of them accept --pass for compatibility; without -w they launch in the current checkout.
 codex() { worktree codex "$@"; }
-pi() { worktree pi "$@"; }
 # OpenCode reads its instructions from ~/.config/opencode/AGENTS.md; don't also load ~/.claude/CLAUDE.md,
 # which is the same file.
 opencode() {
   OPENCODE_DISABLE_CLAUDE_CODE_PROMPT=1 worktree opencode "$@"
 }
-# Claude and Codex key workspace trust on each git repository root, and ~/dev's trust does not
-# cover the repositories nested under it. Pi walks up to a parent. Record the current repo's trust
-# before launch so the agent does not stop for the dialog; a worktree uses its main checkout's
-# root. Only under ~/dev.
+# Mini runs on OpenCode, so it gets the same setting for a server it starts.
+mini() {
+  OPENCODE_DISABLE_CLAUDE_CODE_PROMPT=1 worktree mini "$@"
+}
+# Route only -w before -- through worktree. Keep Claude's usual launch and trust scope otherwise.
 claude() {
+  local -a args
+  local arg passthrough=false
+  for arg in "$@"; do
+    if [[ $arg == -- ]]; then passthrough=true; fi
+    if [[ $arg == -w && $passthrough == false ]]; then
+      worktree claude "$@"
+      return
+    fi
+    if [[ $arg == --pass && $passthrough == false ]]; then continue; fi
+    args+=("$arg")
+  done
   if [[ $PWD == $HOME/dev || $PWD == $HOME/dev/* ]]; then
     worktree trust --quiet "$PWD" 2>/dev/null || true
   fi
-  command claude "$@"
+  command claude "${args[@]}"
 }
 
 # Interactive Rex tabs run Fish (with Pure; see ~/.config/fish/config.fish). zsh stays the login

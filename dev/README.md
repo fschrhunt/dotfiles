@@ -1,78 +1,87 @@
-## Getting a project
+# ~/dev
+
+Every project lives in `~/dev/<repo>`. That folder is the main checkout. Keep it clean and on the
+primary branch, and change code in a worktree inside it.
 
     gh repo clone <owner>/<repo> ~/dev/<repo>
 
-## The main checkout stays on main
+## If you're an agent
 
-`~/dev/<repo>` is the reference checkout: it stays on the repository's primary branch and is never
-a work target. `worktree sync` fetches and fast-forwards it; `worktree sync --all` does every
-project under `~/dev`.
+Don't start a second agent with `-w`. From the repository's main checkout, make your own worktree
+and work only inside it:
 
-An agent launch in the main checkout is refused unless it is a worktree (`-w`). Pass `--here` for
-a deliberate read-only look there, and `--base REF` to start a worktree from an explicit ref. A
-`-w` launch also refuses to start while the main checkout is on another branch; run `worktree sync`
-first, or pass `--base`.
+    git fetch origin
+    git worktree add .<agent>/worktrees/<name> -b <agent>/<name> origin/HEAD
 
-## Creating a worktree
+`<agent>` is your own name, such as `claude` or `codex`. `<name>` says what the work is.
 
-From inside the project, start your worktree with `-w`:
+- Rename the branch before its first push, so it says what the commits do: `git branch -m <new-name>`.
+- Don't make folders beside the repository, such as `~/dev/<repo>-fixes`.
+- Leave the worktree there when you finish. `worktree clean` removes it once the work lands.
 
-    <agent> -w <name>   # claude, codex, opencode or pi: works in .<agent>/worktrees/<name>
+## Start an agent in a worktree
 
-For example, `codex -w add-search` works in `.codex/worktrees/add-search` on a new local branch,
-`codex/add-search`, based on the latest `origin/main` (the remote's default branch), not on
-whatever the checkout had checked out. The helper fetches first; `--no-fetch` uses the refs it
-already has, and a failed fetch says so and falls back to them. Leave out the name to get a
-made-up one like `bright-running-fox`. Run it again to
-come back to it. To stack a worktree on the current branch instead of main, pass `--base HEAD`.
+    claude -w add-search
 
-Claude's own `-w` works the same way with its own names: `.claude/worktrees/<name>` on branch
-`worktree-<name>`.
+This opens `.claude/worktrees/add-search` on a new local branch, `claude/add-search`, from the
+latest version of the remote's default branch. It works in interactive Zsh and Fish.
+`codex`, `opencode` and `mini` take `-w` too, and each agent gets its own checkout.
 
-Rename the branch to say what it does before the first push.
+- Without a name, you get a made-up one like `bright-running-fox`.
+- The same name opens the same worktree again. To continue the conversation too, use the agent's
+  own resume option.
+- A worktree that another session has locked won't open.
+- `--base HEAD` starts from your current commit instead, to stack one change on another.
+- `--no-fetch` skips the fetch. If a fetch fails, the helper says so and uses what it already has.
 
-Agents: if you are already running, do not start another agent with `-w`. Create your worktree
-with git, using your own name for `<agent>`, then work only inside it:
+Put `-w` before any `--`. `--worktree` goes to the agent and doesn't use this helper.
 
-    git worktree add .<agent>/worktrees/<name> -b <agent>/<name> origin/main
+Without `-w`, an agent opens in the folder you're in, even the main checkout. That's fine for
+questions. Use `-w` to change code.
 
-## Agent workspace trust
+## Work across several repositories
 
-Claude and Codex key workspace trust on each git repository root, and a parent folder's trust does
-not cover the repositories nested under it. Pi walks up to the nearest parent entry. OpenCode has
-no workspace-trust store; its permissions already decide what it may do.
+Make a worktree in each repository and give them all the same branch name. Don't gather clones in a
+`~/dev/.<task>/` folder. If you want them in one place, make a folder of symlinks.
 
-`worktree trust --all` marks `~/dev` and every repository under it trusted in Claude
-(`~/.claude.json`), Codex (`~/.codex/config.toml`) and Pi (`~/.pi/agent/trust.json`). The `claude`
-shell function does it for the current repository before launch, and `worktree` does it for
-codex/pi worktree launches. A worktree uses its main checkout's root for Claude and Codex; Pi's
-parent trust covers it.
+## Keep it tidy
 
-This bypasses the trust dialogs. Only use it for repositories you trust. To undo, set the
-repository's trust back to `false` or remove its entry from the relevant file.
+    worktree sync --all           # put every main checkout on its primary branch, up to date
+    worktree clean --all          # show which worktrees would go
+    worktree clean --all --yes    # remove them
 
-## Multi-repo tasks
+Without `--all`, both commands do only the repository you're in. Outside a repository, `clean` does
+everything under `~/dev`.
 
-Use the same branch name in each repository's own `.<agent>/worktrees/<name>`; the branch name is
-the grouping. Do not create a `~/dev/.<task>/` directory of clones or worktrees — that layout is
-what `worktree clean --tasks` cleans up, and it duplicates a checkout per repository. If you want
-a group view, keep a short manifest or a folder of symlinks, not copies.
+`clean` removes only finished work. It keeps a worktree that is locked, has uncommitted changes or
+hasn't landed. Two options remove more:
 
-## Writing with ask
+- `--superseded` includes work that was reworked before it landed.
+- `--contained` includes work whose commits are also on another branch. That branch stays.
 
-`ask -w` (write) runs in its own worktree because `~/.ask/settings.json` sets `"worktree": true`;
-`ask -w "..."` is enough. A write follow-up to a run that started in a plain checkout is refused,
-and a write outside a git repository is refused. Do not use `ask -w` in `~/dev/<repo>`.
+`--tasks` cleans only the old `~/dev/.<task>/` clones, and `--root DIR` cleans a folder other than
+`~/dev`.
 
-## Cleaning up
+## Hand work to ask
 
-`worktree clean` cleans the current repository, or everything under `~/dev` when run outside one.
-`worktree clean --all` cleans every repository and task clone under `~/dev`, plus the current
-repository; `--tasks` cleans task clones only, and `--root DIR` changes the managed root. Locked
-worktrees (an active agent), dirty worktrees, and unlanded branches stay. A live ask run keeps
-every ask worktree; direct agent sessions are git-locked while they run. Add `--superseded` to
-also remove worktrees whose work was reworked into main but is not an exact patch, or
-`--contained` for work whose commits another branch still holds (the worktree goes; its branch
-stays). Without `--yes`/`-y` it only prints the plan and a summary. `ask clean` does the same for
-ask's own worktrees, with `--contained` and `--superseded`, and removes old run records; use
-`worktree clean` for worktrees a run no longer records.
+    echo '{"start": [{"prompt": "Add a search test", "worktree": true}]}' | ask
+
+`"worktree": true` gives the task its own checkout in `~/.ask/worktrees/<name>`, on the branch
+`ask/<name>`. Don't use `"write": true` from a main checkout, because it edits the files there.
+
+The task starts from your current commit, so run `worktree sync` first. It usually leaves its edits
+uncommitted for you to review. `ask -h requests` has the rest.
+
+`worktree clean` removes these checkouts too, once the work lands and no ask task is running.
+
+## Skip the trust prompts
+
+    worktree trust --all
+
+This marks `~/dev` and every repository in it as trusted by Claude and Codex, so they don't ask.
+Only do it for code you trust. OpenCode has no such prompt, and its permissions decide what it may do.
+
+Launches do this for you: `claude` trusts the repository you open under `~/dev`, and the helper does
+it for the other agents. A worktree uses its repository's trust.
+
+To undo it, remove the repository's entry from `~/.claude.json` or `~/.codex/config.toml`.

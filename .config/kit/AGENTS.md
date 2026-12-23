@@ -23,8 +23,9 @@ A stale comment is worse than no comment.
 
 ## Git
 
+- In `~/dev`, read `~/dev/README.md` first and work in a worktree, never the main checkout.
 - Before the first push, make sure the branch name makes sense: it should say
-what the commits actually do. Agent branches (`codex/*`, `pi/*`,
-`opencode/*`, `ask/*`, `claude/*`, `worktree-*`) keep that name only while local; rename
+what the commits actually do. Agent branches (`codex/*`,
+`opencode/*`, `mini/*`, `ask/*`, `claude/*`, `worktree-*`) keep that name only while local; rename
 with `git branch -m` to drop it and describe the work. Never rename a branch
 that's already pushed or has an open PR.

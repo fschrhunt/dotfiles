@@ -7,17 +7,17 @@ import { spawnSync } from "node:child_process";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-const agentBranch = /^(codex\/|pi\/|opencode\/|ask\/|claude\/|worktree-)/;
+const agentBranch = /^(codex\/|opencode\/|mini\/|ask\/|claude\/|worktree-)/;
 const gitPush = /(^|[;&|\s(])git\s+(-C\s+([^\s;&|]+)\s+)?push(\s|$)/;
 const leadingCd = /^\s*cd\s+([^\s;&|]+)\s*(&&|;)/;
 
 /**
  * The reason to block `command` run in `cwd`, or undefined to let it through. Agent branch
- * names (codex/*, pi/* and opencode/* from ~/.local/bin/worktree, ask/*, worktree-* from Claude
- * Code's own -w, and older claude/* branches) are local placeholders, so a
+ * names (codex/*, opencode/*, mini/* and claude/* from ~/.local/bin/worktree, ask/* and native
+ * Claude worktree-* branches) are local placeholders, so a
  * `git push` from one is blocked. The push's directory is `git -C DIR`, else a leading `cd DIR &&`,
- * else `cwd`. Any failure lets the command through. The same check lives in OpenCode's and Pi's
- * worktree plugins and in ~/.config/kit/hooks/worktree (Claude Code and Codex); keep the prefixes in sync.
+ * else `cwd`. Any failure lets the command through. The same check lives in
+ * ~/.config/kit/hooks/worktree (Claude Code and Codex); keep the prefixes in sync.
  */
 function blockReason(command: string, cwd: string): string | undefined {
   const push = command.match(gitPush);

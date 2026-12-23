@@ -7,7 +7,7 @@ export HOME
 HOME=$(mktemp -d)
 trap 'rm -rf "$HOME"' EXIT
 fail() { echo "FAIL: $*"; exit 1; }
-agents="$HOME/.claude/skills $HOME/.codex/skills $HOME/.pi/agent/skills $HOME/.config/opencode/skills"
+agents="$HOME/.claude/skills $HOME/.codex/skills $HOME/.config/opencode/skills"
 lock=$HOME/.config/kit/skills.lock
 
 # Local skills and shared files reach every agent; real files and foreign skills stay.

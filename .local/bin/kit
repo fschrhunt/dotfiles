@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# kit: one set of skills, instructions and hooks for Claude Code, Codex, Pi and OpenCode, on
+# kit: one set of skills, instructions and hooks for Claude Code, Codex and OpenCode, on
 # every machine.
 #
 # ~/.config/kit holds the shared copies and is tracked in the dotfiles repo (the home
@@ -9,7 +9,7 @@
 #
 # Skills from GitHub are not committed. ~/.config/kit/skills.lock pins each one, a line of
 # "name git-url path commit [manual]", and `kit sync` downloads whatever the lock names. A manual
-# skill runs only when the user invokes it: Claude Code, Pi and OpenCode read
+# skill runs only when the user invokes it: Claude Code and OpenCode read
 # `disable-model-invocation: true` in SKILL.md, and Codex reads `allow_implicit_invocation: false`
 # in agents/openai.yaml.
 # `kit add` and `kit remove` commit and push the lock, then run `kit sync` on the other hosts
@@ -47,8 +47,7 @@ die() { warn "$*"; exit 1; }
 
 # Where each agent looks for skills.
 skill_dirs() {
-  printf '%s\n' "$HOME/.claude/skills" "$HOME/.codex/skills" "$HOME/.pi/agent/skills" \
-    "$HOME/.config/opencode/skills"
+  printf '%s\n' "$HOME/.claude/skills" "$HOME/.codex/skills" "$HOME/.config/opencode/skills"
 }
 
 # Shared files, as "path-in-kit agent-path".
@@ -56,7 +55,6 @@ file_links() {
   cat <<EOF
 AGENTS.md $HOME/.claude/CLAUDE.md
 AGENTS.md $HOME/.codex/AGENTS.md
-AGENTS.md $HOME/.pi/agent/AGENTS.md
 AGENTS.md $HOME/.config/opencode/AGENTS.md
 hooks/worktree $HOME/.claude/hooks/worktree
 hooks/worktree $HOME/.codex/hooks/worktree

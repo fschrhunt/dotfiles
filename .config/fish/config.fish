@@ -5,13 +5,10 @@
 set -g fish_greeting
 
 if status is-interactive
-    # codex, opencode and pi -w [name]: start in a worktree; see ~/.local/bin/worktree.
+    # Use -w [name] for a separate checkout per agent. Leave --worktree to the agent.
+    # All of them accept --pass for compatibility; without -w they launch in the current checkout.
     function codex
         worktree codex $argv
-    end
-
-    function pi
-        worktree pi $argv
     end
 
     # OpenCode reads its instructions from ~/.config/opencode/AGENTS.md; don't also load
@@ -21,18 +18,38 @@ if status is-interactive
     end
     alias oc opencode
 
+    # Mini runs on OpenCode, so it gets the same setting for a server it starts.
+    function mini
+        OPENCODE_DISABLE_CLAUDE_CODE_PROMPT=1 worktree mini $argv
+    end
+
     # Share zsh's aliases (ll, gst, ...). Fish only cds into a bare path at the prompt, so the
     # ../.. aliases get an explicit cd.
     for line in (string match -r '^alias .*' < $HOME/.config/zsh/aliases.zsh)
         eval (string replace -r "='\.\." "='cd .." -- $line)
     end
 
-    # Record the current repo's workspace trust before launching Claude; only under ~/dev.
+    # Route only -w before -- through worktree. Keep Claude's usual launch and trust scope otherwise.
     function claude
+        set -l args
+        set -l passthrough false
+        for arg in $argv
+            if test "$arg" = --
+                set passthrough true
+            end
+            if test "$arg" = -w; and test "$passthrough" = false
+                worktree claude $argv
+                return $status
+            end
+            if test "$arg" = --pass; and test "$passthrough" = false
+                continue
+            end
+            set -a args "$arg"
+        end
         if test "$PWD" = "$HOME/dev"; or string match -q -- "$HOME/dev/*" "$PWD"
             worktree trust --quiet "$PWD" 2>/dev/null
         end
-        command claude $argv
+        command claude $args
     end
 
     # eza for the zsh listing aliases (fish only; eza rejects ls's -F/-C, so plain ls stays ls).

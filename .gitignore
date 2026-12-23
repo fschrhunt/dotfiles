@@ -67,16 +67,6 @@
 /.local/bin/*
 !/.local/bin/kit
 !/.local/bin/worktree
-!/.pi/
-/.pi/*
-!/.pi/agent/
-/.pi/agent/*
-!/.pi/agent/extensions/
-/.pi/agent/extensions/*
-!/.pi/agent/extensions/worktree/
-/.pi/agent/extensions/worktree/*
-!/.pi/agent/extensions/worktree/index.ts
-!/.pi/agent/mcp.json
 !/.tmux.conf
 !/.zshrc
 !/dev/

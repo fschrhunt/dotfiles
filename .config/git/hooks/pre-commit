@@ -20,7 +20,7 @@ case " $allowed " in
 esac
 
 # core.hooksPath shadows .git/hooks, so hand off to a repo-local pre-commit hook if there is one.
-# Husky repos set their own core.hooksPath and never reach here.
+# Husky repos set their own core.hooksPath; ~/.config/husky/init.sh runs this check there.
 local_hook="$(git rev-parse --git-dir 2>/dev/null)/hooks/pre-commit"
 if [ -x "$local_hook" ]; then
   exec "$local_hook" "$@"

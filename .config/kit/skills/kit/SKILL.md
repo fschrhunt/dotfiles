@@ -1,7 +1,7 @@
 ---
 name: kit
 disable-model-invocation: true
-description: Install, update, remove or list skills and MCP servers for Claude Code, Codex, Pi and OpenCode on fat, mac and mini. Usage: /kit add <link>, /kit remove <name>, /kit list, /kit mcp <tap args>
+description: Install, update, remove or list skills and MCP servers for Claude Code, Codex and OpenCode on fat, mac and mini. Usage: /kit add <link>, /kit remove <name>, /kit list, /kit mcp <tap args>
 ---
 
 # kit
@@ -29,7 +29,7 @@ its pinned source, or `local` for a skill that lives in the dotfiles repo.
 
 ## MCP servers
 
-All four agents reach MCP servers through tap, and `kit mcp` runs tap: `kit mcp add NAME URL`,
+All three agents reach MCP servers through tap, and `kit mcp` runs tap: `kit mcp add NAME URL`,
 `kit mcp auth NAME`, `kit mcp list`. Never add a server to an agent's own config.
 
 ## Shared files
