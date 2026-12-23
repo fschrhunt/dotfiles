@@ -25,5 +25,6 @@ A stale comment is worse than no comment.
 
 - In `~/dev`, read `~/dev/README.md` first and work in a worktree, never the main checkout.
 - Before the first push, run `worktree rename <name>` from the worktree. It renames the branch and
-its folder together, drops any agent prefix, and names the work for what the commits do. Never
-rename a branch that's already pushed or has an open PR.
+its folder together, drops any agent prefix, and names the work for what the commits do. Move
+your session or shell to the new directory it prints. Never rename a branch that's already
+pushed or has an open PR.
