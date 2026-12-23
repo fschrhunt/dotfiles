@@ -29,7 +29,7 @@ function blockReason(command: string, cwd: string): string | undefined {
   const git = spawnSync("git", ["-C", dir, "branch", "--show-current"], { encoding: "utf8", timeout: 5000 });
   const branch = git.status === 0 ? git.stdout.trim() : "";
   if (!agentBranch.test(branch)) return undefined;
-  return `Blocked: '${branch}' is a local agent branch name. Before the first push, rename it to say what its commits do, without the agent prefix (git branch -m <name>), then push again.`;
+  return `Blocked: '${branch}' is a local agent branch name. Before the first push, run 'worktree rename <name>' from the worktree to rename the branch and folder, then push again.`;
 }
 
 export default {

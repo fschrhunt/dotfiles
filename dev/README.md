@@ -15,7 +15,7 @@ and work only inside it:
 
 `<agent>` is your own name, such as `claude` or `codex`. `<name>` says what the work is.
 
-- Rename the branch before its first push, so it says what the commits do: `git branch -m <new-name>`.
+- Before the first push, run `worktree rename <new-name>` from inside the worktree. It renames the branch and folder together, drops the agent prefix, and names the work for what the commits do. Move your session or shell to the new path afterwards.
 - Don't make folders beside the repository, such as `~/dev/<repo>-fixes`.
 - Leave the worktree there when you finish. `worktree clean` removes it once the work lands.
 
@@ -27,7 +27,7 @@ This opens `.claude/worktrees/add-search` on a new local branch, `claude/add-sea
 latest version of the remote's default branch. It works in interactive Zsh and Fish.
 `codex`, `opencode` and `mini` take `-w` too, and each agent gets its own checkout.
 
-- Without a name, you get a made-up one like `bright-running-fox`.
+- Without a name, you get a short placeholder like `bright-fox`. Use `worktree rename <name>` from inside the worktree once you know what the work is; it renames the branch and folder together.
 - The same name opens the same worktree again. To continue the conversation too, use the agent's
   own resume option.
 - A worktree that another session has locked won't open.
@@ -36,8 +36,9 @@ latest version of the remote's default branch. It works in interactive Zsh and F
 
 Put `-w` before any `--`. `--worktree` goes to the agent and doesn't use this helper.
 
-Without `-w`, an agent opens in the folder you're in, even the main checkout. That's fine for
-questions. Use `-w` to change code.
+Without `-w`, an agent opens in the folder you're in. Starting one in a main checkout is refused
+unless you pass `--here` for a deliberate look. With `-w`, the main checkout must be on its primary
+branch; run `worktree sync` first, or pass `--base REF` to start from an explicit ref.
 
 ## Work across several repositories
 

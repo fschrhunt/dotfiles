@@ -25,7 +25,7 @@ esac
 branch=$(git -C "$dir" branch --show-current 2>/dev/null) || exit 0
 case $branch in
   codex/* | opencode/* | pair/* | mini/* | ask/* | claude/* | worktree-*)
-    echo "Blocked: '$branch' is a local agent branch name. Before the first push, rename it to say what its commits do, without the agent prefix (git branch -m <name>), then push again." >&2
+    echo "Blocked: '$branch' is a local agent branch name. Before the first push, run 'worktree rename <name>' from the worktree to rename the branch and folder, then push again." >&2
     exit 2 ;;
 esac
 exit 0

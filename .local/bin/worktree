@@ -2,11 +2,15 @@
 # worktree AGENT [-w [name]] [--base REF] [--no-fetch] [args...]: run AGENT; with -w before --,
 # run it in <repo>/.<agent>/worktrees/<name> on branch <agent>/<name>, based on the latest
 # <remote>/<primary> (or --base REF). The same name reopens the worktree, not the agent session;
-# use the agent's own resume flags for that. Without a name, generator makes one up. ~/.zshrc
-# and Fish route codex, opencode, mini and Claude's -w here. The <agent>/ prefix marks local work;
-# each agent's `worktree` hook asks agents to rename it before their first push.
+# use the agent's own resume flags for that. Without a name, generator makes a short pair of words.
+# ~/.zshrc and Fish route codex, opencode, mini and Claude's -w here. The <agent>/ prefix marks local
+# work; each agent's `worktree` hook asks agents to run worktree rename before their first push.
 #
-# worktree generator: print a made-up name; ~/.ask/hooks/name names ask's runs with it.
+# worktree rename [--from DIR] NEW: rename a worktree and its branch together to NEW. Run it inside
+# the worktree, or pass --from. It drops any <agent>/ prefix and moves the folder under the same
+# agent's worktrees directory. Move the agent's session or shell to the new directory afterwards.
+#
+# worktree generator: print a short placeholder name; ~/.ask/hooks/name names ask's runs with it.
 # worktree --prepare PROGRAM [args...]: select the directory and write it and remaining
 # arguments as NUL-terminated fields for rmt, without starting the program.
 # worktree sync [--all] [--root DIR] [--no-fetch]: put each project's main checkout on its primary
@@ -22,9 +26,10 @@
 # trust on the repository root. Worktrees use the main root.
 # OpenCode has no workspace trust store: its permissions already control what it may do.
 #
-# Without -w the agent runs in the current directory. --pass and --here are accepted for
-# compatibility. With -w, the default base is the primary branch even if the main checkout is
-# on another branch; use --base HEAD to start from the current checkout instead.
+# Without -w the agent runs in the current directory. Starting one in a main checkout is refused
+# unless --here is passed for a deliberate look. --pass is accepted for compatibility. With -w, the
+# main checkout must be on its primary branch and the base is that branch; use worktree sync first,
+# or --base REF to start from an explicit ref (--base HEAD stacks on the current checkout).
 # A script, not a shell function, so agents' shells (which drop _-prefixed functions) can run it.
 set -euo pipefail
 
@@ -55,19 +60,16 @@ clean_would() { CLEAN_WOULD=$((CLEAN_WOULD + 1)); echo "would remove $*"; }
 clean_removed() { CLEAN_REMOVED=$((CLEAN_REMOVED + 1)); echo "removed $*"; }
 clean_failed() { CLEAN_FAILED=$((CLEAN_FAILED + 1)); note "could not remove $*"; }
 
-# generator: print a made-up adjective-verb-noun name like bright-running-fox, the way Claude Code
-# names an unnamed worktree, so every agent's unnamed worktree looks alike.
+# generator: print a short adjective-noun name like bright-fox, for an unnamed worktree, the way
+# OpenCode names one. The name is only a placeholder; use worktree rename once the work is known.
 generator() {
   local adjectives=(bright calm clever cosmic crisp curious daring eager gentle golden happy
     hidden humble jolly keen lively lucky mellow merry nimble quiet rapid shiny silent snowy
     sunny swift tidy vivid warm wild witty)
-  local verbs=(baking bouncing building chasing climbing dancing drifting dreaming flying
-    gliding glowing hiking humming jumping leaping painting racing roaming rolling running
-    sailing singing skating soaring spinning sprinting swimming tumbling wandering whistling)
   local nouns=(badger beacon breeze brook canyon cloud comet coral falcon fern forest fox
     glacier harbor heron island lantern maple meadow otter owl panda pebble pine raven river
     rocket sparrow star tiger walrus willow)
-  echo "${adjectives[RANDOM % ${#adjectives[@]}]}-${verbs[RANDOM % ${#verbs[@]}]}-${nouns[RANDOM % ${#nouns[@]}]}"
+  echo "${adjectives[RANDOM % ${#adjectives[@]}]}-${nouns[RANDOM % ${#nouns[@]}]}"
 }
 
 # main_checkout DIR: the repository's main checkout (the worktree holding its .git), even when DIR
@@ -242,6 +244,139 @@ worktree_locked() {
     esac
   done < <(git -C "$top" worktree list --porcelain; printf '\n')
   return 1
+}
+
+# new_lock_token: a unique reason for git worktree lock, so a rename can carry it along.
+new_lock_token() { printf 'worktree-%s-%s-%s\n' "$RANDOM" "$(date +%s)" "$RANDOM"; }
+
+# worktree_lock_reason TOP PATH: print PATH's lock reason and succeed when it is locked; fail when not.
+worktree_lock_reason() {
+  local top=$1 path=$2 line p='' locked=no reason=''
+  while IFS= read -r line; do
+    case $line in
+      'worktree '*) p=${line#worktree }; locked=no; reason= ;;
+      'locked') locked=yes; reason= ;;
+      'locked '*) locked=yes; reason=${line#locked } ;;
+      '')
+        if [[ $p == "$path" && $locked == yes ]]; then printf '%s\n' "$reason"; return 0; fi
+        p=
+        locked=no
+        reason=
+        ;;
+    esac
+  done < <(git -C "$top" worktree list --porcelain; printf '\n')
+  return 1
+}
+
+# worktree_unlock_token TOP TOKEN: unlock the worktree carrying TOKEN, wherever it has moved.
+worktree_unlock_token() {
+  local top=$1 token=$2 line p='' matched=no
+  [[ -n $token ]] || return 0
+  while IFS= read -r line; do
+    case $line in
+      'worktree '*) p=${line#worktree }; matched=no ;;
+      "locked $token") matched=yes ;;
+      '')
+        if [[ $matched == yes && -n $p ]]; then
+          git -C "$top" worktree unlock "$p" >/dev/null 2>&1 || true
+          return 0
+        fi
+        p=
+        matched=no
+        ;;
+    esac
+  done < <(git -C "$top" worktree list --porcelain; printf '\n')
+  return 0
+}
+
+# rename_main [--from DIR] NEW: rename a worktree folder and its branch together, keeping a lock
+# reason so the wrapper that started the agent can still unlock it after the move.
+rename_main() {
+  local target='' new='' top rel agent old branch dest reason unlocked=no
+  while (($#)); do
+    case $1 in
+      --from)
+        shift
+        [[ -n ${1:-} ]] || { note "rename: --from needs a directory"; return 2; }
+        target=$1
+        shift
+        ;;
+      -h | --help)
+        echo 'usage: worktree rename [--from DIR] NEW'
+        return 0
+        ;;
+      --*)
+        note "rename: unknown argument $1"
+        return 2
+        ;;
+      *) break ;;
+    esac
+  done
+  (( $# == 1 )) || { note "usage: worktree rename [--from DIR] NEW"; return 2; }
+  new=$1
+  if [[ -z $target ]]; then
+    target=$(git rev-parse --path-format=absolute --show-toplevel 2>/dev/null) ||
+      { note "rename: run this inside a worktree"; return 1; }
+  else
+    [[ -d $target ]] || { note "rename: no directory $target"; return 1; }
+    target=$(cd "$target" && git rev-parse --path-format=absolute --show-toplevel 2>/dev/null) ||
+      { note "rename: $target is not a git worktree"; return 1; }
+  fi
+  top=$(main_checkout "$target" 2>/dev/null) || { note "rename: cannot find the main checkout"; return 1; }
+  [[ $target != "$top" ]] || { note "rename: $target is the main checkout, not a worktree"; return 1; }
+  rel=${target#"$top"/}
+  case $rel in
+    .*/worktrees/*) ;;
+    *) note "rename: $target is not under .<agent>/worktrees"; return 1 ;;
+  esac
+  agent=${rel#.}
+  agent=${agent%%/*}
+  old=${rel#*/worktrees/}
+  [[ -n $agent && -n $old && $old != */* ]] ||
+    { note "rename: cannot read the worktree name from $target"; return 1; }
+  git check-ref-format --branch "$new" >/dev/null 2>&1 || { note "rename: invalid branch name: $new"; return 1; }
+  case $new in
+    */* | .*) note "rename: use a name without / or a leading ."; return 1 ;;
+  esac
+  branch=$(git -C "$target" branch --show-current 2>/dev/null) || branch=
+  [[ -n $branch ]] || { note "rename: $target has no branch to rename"; return 1; }
+  dest=$top/.${agent}/worktrees/$new
+  [[ $dest != "$target" ]] || { note "rename: worktree is already named $new"; return 1; }
+  [[ ! -e $dest && ! -L $dest ]] || { note "rename: $dest already exists"; return 1; }
+  if [[ $branch != "$new" ]] && git -C "$top" show-ref -q --verify "refs/heads/$new"; then
+    note "rename: branch $new already exists"
+    return 1
+  fi
+  if worktree_locked "$top" "$target"; then
+    unlocked=yes
+    reason=$(worktree_lock_reason "$top" "$target") || reason=
+    git -C "$top" worktree unlock "$target" || { note "rename: cannot unlock $target"; return 1; }
+  fi
+  if ! git -C "$top" worktree move "$target" "$dest"; then
+    if [[ $unlocked == yes ]]; then
+      if [[ -n $reason ]]; then git -C "$top" worktree lock --reason "$reason" "$target" >/dev/null 2>&1 || true
+      else git -C "$top" worktree lock "$target" >/dev/null 2>&1 || true; fi
+    fi
+    note "rename: could not move $target to $dest"
+    return 1
+  fi
+  if [[ $branch != "$new" ]]; then
+    if ! git -C "$dest" branch -m "$new"; then
+      git -C "$top" worktree move "$dest" "$target" >/dev/null 2>&1 || true
+      if [[ $unlocked == yes ]]; then
+        if [[ -n $reason ]]; then git -C "$top" worktree lock --reason "$reason" "$target" >/dev/null 2>&1 || true
+        else git -C "$top" worktree lock "$target" >/dev/null 2>&1 || true; fi
+      fi
+      note "rename: could not rename branch $branch to $new"
+      return 1
+    fi
+  fi
+  if [[ $unlocked == yes ]]; then
+    if [[ -n $reason ]]; then git -C "$top" worktree lock --reason "$reason" "$dest" >/dev/null 2>&1 || true
+    else git -C "$top" worktree lock "$dest" >/dev/null 2>&1 || true; fi
+  fi
+  note "renamed $target to $dest on branch $new"
+  note "move this session or shell to $dest"
 }
 
 # prune_agent_dirs TOP: remove empty per-agent worktree parents after their last worktree.
@@ -971,6 +1106,11 @@ case ${1:-} in
     trust_main "$@"
     exit $?
     ;;
+  rename)
+    shift
+    rename_main "$@"
+    exit $?
+    ;;
   -h | --help)
     sed -n '2,/^# A script, not a shell function/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'
     exit 0
@@ -997,6 +1137,7 @@ for arg in "$@"; do
 done
 args=()
 worktree=false
+here=false
 name=
 base=
 fetch=yes
@@ -1018,21 +1159,44 @@ while (($#)); do
       ;;
     --no-fetch) if $worktree_requested; then fetch=no; else args+=("$1"); fi; shift ;;
     --fetch) if $worktree_requested; then fetch=yes; else args+=("$1"); fi; shift ;;
-    --pass | --here) shift ;;
+    --pass) shift ;;
+    --here) here=true; shift ;;
     *) args+=("$1"); shift ;;
   esac
 done
 
 if ! $worktree; then
   cwd=$PWD
+  info=no
+  for arg in ${args[@]+"${args[@]}"}; do
+    case $arg in
+      --help | -h | --version | -V) info=yes ;;
+    esac
+  done
   top=$(main_checkout "$cwd" 2>/dev/null) || top=
-  if [[ -n ${top:-} ]]; then trust_agent "$agent" "$top" || true; fi
+  if [[ -n ${top:-} ]]; then
+    cwd_top=$(git -C "$cwd" rev-parse --path-format=absolute --show-toplevel 2>/dev/null) || cwd_top=
+    primary=$(primary_branch "$top") || primary=
+    branch=$(git -C "$top" branch --show-current 2>/dev/null) || branch=
+    if [[ $info == no ]] && [[ -n $cwd_top && $cwd_top == "$top" ]]; then
+      if ! $here; then
+        note "$agent: $top is the main checkout; start work with '$agent -w NAME'."
+        note "pass --here to launch an agent here anyway"
+        exit 1
+      fi
+      if [[ -n $primary && $branch != "$primary" ]]; then
+        note "$agent: launching in the main checkout on '${branch:-detached HEAD}'; expected '$primary'"
+      fi
+    fi
+    trust_agent "$agent" "$top" || true
+  fi
   if $prepare; then
     printf '%s\0' "$(pwd -P)"
     if ((${#args[@]})); then printf '%s\0' "${args[@]}"; fi
     exit 0
   fi
   lock_owned=no
+  lock_token=
   wt=
   if [[ -n ${top:-} ]]; then
     wt=$(git -C "$cwd" rev-parse --path-format=absolute --show-toplevel 2>/dev/null) || wt=
@@ -1040,14 +1204,19 @@ if ! $worktree; then
       note "$agent: $wt is already locked by another session"
       exit 1
     fi
-    if [[ -n $wt && $wt != "$top" ]] && git -C "$top" worktree lock "$wt" 2>/dev/null; then
-      lock_owned=yes
+    if [[ -n $wt && $wt != "$top" ]]; then
+      lock_token=$(new_lock_token)
+      if git -C "$top" worktree lock --reason "$lock_token" "$wt" 2>/dev/null; then
+        lock_owned=yes
+      else
+        lock_token=
+      fi
     fi
   fi
   code=0
   "$agent" "${args[@]+"${args[@]}"}" || code=$?
   if [[ $lock_owned == yes ]]; then
-    git -C "$top" worktree unlock "$wt" >/dev/null 2>&1 || true
+    worktree_unlock_token "$top" "$lock_token"
   fi
   exit $code
 fi
@@ -1065,7 +1234,9 @@ fi
 primary=$(primary_branch "$top") || primary=
 current=$(git -C "$top" branch --show-current 2>/dev/null) || current=
 if [[ -z $base && -n $primary && $current != "$primary" ]]; then
-  note "$agent -w: starting from $primary; use --base HEAD to start from the current checkout"
+  echo "$agent -w: the main checkout $top is on '${current:-detached HEAD}', not '$primary'." >&2
+  echo "Run 'worktree sync' to put it back, or pass --base REF to start from an explicit ref." >&2
+  exit 1
 fi
 if [[ -z $base ]]; then
   [[ -n $primary ]] || { echo "$agent -w: no primary branch to start from" >&2; exit 1; }
@@ -1145,10 +1316,15 @@ if $prepare; then
   exit 0
 fi
 lock_owned=no
-if git -C "$top" worktree lock "$dir" 2>/dev/null; then lock_owned=yes; fi
+lock_token=
+if lock_token=$(new_lock_token) && git -C "$top" worktree lock --reason "$lock_token" "$dir" 2>/dev/null; then
+  lock_owned=yes
+else
+  lock_token=
+fi
 code=0
 "$agent" "${args[@]+"${args[@]}"}" || code=$?
 if [[ $lock_owned == yes ]]; then
-  git -C "$top" worktree unlock "$dir" >/dev/null 2>&1 || true
+  worktree_unlock_token "$top" "$lock_token"
 fi
 exit $code
