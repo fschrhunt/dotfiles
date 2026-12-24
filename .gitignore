@@ -16,9 +16,6 @@
 !/.ask/settings.json
 !/.claude/
 /.claude/*
-!/.claude/output-styles/
-/.claude/output-styles/*
-!/.claude/output-styles/agent.md
 !/.config/
 /.config/*
 !/.config/fish/
