@@ -11,7 +11,8 @@
 # "name git-url path commit [manual]", and `kit sync` downloads whatever the lock names. A manual
 # skill runs only when the user invokes it: Claude Code and OpenCode read
 # `disable-model-invocation: true` in SKILL.md, and Codex reads `allow_implicit_invocation: false`
-# in agents/openai.yaml.
+# in agents/openai.yaml. OpenCode offers skills as @name and only commands as /name, so there a
+# manual skill's SKILL.md is also linked as a command.
 # `kit add` and `kit remove` commit and push the lock, then run `kit sync` on the other hosts
 # over SSH. A host that is offline catches up the next time `kit sync` runs there.
 #
@@ -158,6 +159,16 @@ cmd_sync() {
         case $(readlink "$entry") in "$kit"/*) rm "$entry" ;; esac
       fi
     done
+  done
+  dir=$HOME/.config/opencode/commands
+  for entry in "$dir"/*; do
+    [ -L "$entry" ] || continue
+    case $(readlink "$entry") in "$kit"/*) rm "$entry" ;; esac
+  done
+  for skill in "$kit"/skills/*/SKILL.md; do
+    if grep -qx 'disable-model-invocation: true' "$skill" 2>/dev/null; then
+      link "$skill" "$dir/$(basename "$(dirname "$skill")").md"
+    fi
   done
   while read -r name path; do
     link "$kit/$name" "$path"

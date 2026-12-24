@@ -51,12 +51,16 @@ echo "remote file://$repo skills/remote $commit manual" >"$lock"
   fail "manual skill still model-invoked"
 grep -qx '  allow_implicit_invocation: false' "$HOME/.codex/skills/remote/agents/openai.yaml" ||
   fail "manual skill still implicit in Codex"
+commands=$HOME/.config/opencode/commands
+grep -qx v1 "$commands/remote.md" || fail "manual skill is not an OpenCode command"
+[ ! -e "$commands/mine.md" ] || fail "ordinary skill became an OpenCode command"
 
 # Leaving the lock removes it everywhere, and only it.
 : >"$lock"
 "$kit" sync
 [ ! -e "$HOME/.config/kit/skills/remote" ] || fail "remote still in kit"
 for d in $agents; do [ ! -L "$d/remote" ] || fail "stale link in $d"; done
+[ ! -L "$commands/remote.md" ] || fail "stale OpenCode command"
 [ -f "$HOME/.claude/skills/mine/SKILL.md" ] || fail "local skill dropped"
 
 # A lock entry cannot write outside the kit, and a skill's symlinks arrive as plain files.
