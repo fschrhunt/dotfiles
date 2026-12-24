@@ -1,10 +1,10 @@
-# OpenCode instructions
+# Agent Instructions
 
 - Preserve unrelated changes: never revert or reformat code you weren't asked
 to touch.
 - Never expose secrets.
 
-## Working style
+## Working Style
 
 - Build complex things as simply as possible: fewer moving parts wins. No
 abstraction layers, configuration, or generality beyond what the change in
@@ -24,7 +24,7 @@ A stale comment is worse than no comment.
 ## Git
 
 - In `~/dev`, read `~/dev/README.md` first and work in a worktree, never the main checkout.
-- OpenCode worktrees live in `.opencode/worktrees/<name>` on branch `opencode/<name>`.
+- Worktrees live in `.opencode/worktrees/<name>` on branch `opencode/<name>`.
 - Before the first push, run `worktree rename <name>` from the worktree. It renames the branch and
 its folder together, drops any agent prefix, and names the work for what the commits do. Move
 your session or shell to the new directory it prints. Never rename a branch that's already
