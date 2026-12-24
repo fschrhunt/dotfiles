@@ -12,16 +12,16 @@ if status is-interactive
         worktree codex $argv
     end
 
-    # OpenCode reads its instructions from ~/.config/opencode/AGENTS.md; don't also load
-    # ~/.claude/CLAUDE.md, which is the same file.
+    # OpenCode has its own instructions, skills and commands in ~/.config/opencode; don't also
+    # load Claude's from ~/.claude.
     function opencode
-        OPENCODE_DISABLE_CLAUDE_CODE_PROMPT=1 worktree opencode $argv
+        OPENCODE_DISABLE_CLAUDE_CODE=1 worktree opencode $argv
     end
     alias oc opencode
 
     # Mini runs on OpenCode, so it gets the same setting for a server it starts.
     function mini
-        OPENCODE_DISABLE_CLAUDE_CODE_PROMPT=1 worktree mini $argv
+        OPENCODE_DISABLE_CLAUDE_CODE=1 worktree mini $argv
     end
 
     # Share zsh's aliases (ll, gst, ...). Fish only cds into a bare path at the prompt, so the

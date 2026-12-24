@@ -42,14 +42,14 @@ prompt pure 2>/dev/null || PROMPT=$'❯ '
 # Without -w they launch in the current directory, but not in a main checkout unless --here is
 # passed. Commands like `opencode auth` run anywhere.
 codex() { worktree codex "$@"; }
-# OpenCode reads its instructions from ~/.config/opencode/AGENTS.md; don't also load ~/.claude/CLAUDE.md,
-# which is the same file.
+# OpenCode has its own instructions, skills and commands in ~/.config/opencode; don't also load Claude's
+# from ~/.claude. Servers the desktop app starts get this from `opencode service set env`.
 opencode() {
-  OPENCODE_DISABLE_CLAUDE_CODE_PROMPT=1 worktree opencode "$@"
+  OPENCODE_DISABLE_CLAUDE_CODE=1 worktree opencode "$@"
 }
 # Mini runs on OpenCode, so it gets the same setting for a server it starts.
 mini() {
-  OPENCODE_DISABLE_CLAUDE_CODE_PROMPT=1 worktree mini "$@"
+  OPENCODE_DISABLE_CLAUDE_CODE=1 worktree mini "$@"
 }
 claude() { worktree claude "$@"; }
 
