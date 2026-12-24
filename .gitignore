@@ -52,6 +52,9 @@
 !/.config/opencode/opencode.jsonc
 !/.config/opencode/plugins/
 /.config/opencode/plugins/*
+!/.config/opencode/plugins/models/
+/.config/opencode/plugins/models/*
+!/.config/opencode/plugins/models/index.ts
 !/.config/opencode/plugins/worktree/
 /.config/opencode/plugins/worktree/*
 !/.config/opencode/plugins/worktree/index.ts
