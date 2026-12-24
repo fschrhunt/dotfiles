@@ -21,8 +21,9 @@ const isFree: Record<string, (model: any) => boolean> = {
  */
 const families: Record<string, string[]> = {
   openai: ["gpt-astra", "gpt-sol", "gpt-terra", "gpt-luna"],
-  opencode: ["deepseek-flash-free", "muse-ember-free"],
   "opencode-go": ["deepseek-flash", "muse-ember"],
+  opencode: ["deepseek-flash-free", "muse-ember-free", "flint-free"],
+  openrouter: ["intellect"],
 };
 
 const version = (model: any): string => model.id.match(/\d+(\.\d+)?/)?.[0] ?? "0";
