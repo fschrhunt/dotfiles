@@ -21,11 +21,11 @@ const isFree: Record<string, (model: any) => boolean> = {
  */
 const families: Record<string, string[]> = {
   openai: ["gpt-astra", "gpt-sol", "gpt-terra", "gpt-luna"],
-  opencode: ["deepseek-flash-free"],
-  "opencode-go": ["deepseek-flash", "glm-flash", "qwen-flash"],
+  opencode: ["deepseek-flash-free", "muse-ember-free"],
+  "opencode-go": ["deepseek-flash", "muse-ember"],
 };
 
-const version = (model: any) => Number(model.id.match(/\d+(\.\d+)?/)?.[0] ?? 0);
+const version = (model: any): string => model.id.match(/\d+(\.\d+)?/)?.[0] ?? "0";
 
 /**
  * The highest version in `family`, then the latest release. Models the account can't use, betas and
@@ -35,7 +35,7 @@ function newest(models: any[], family: string) {
   return models
     .filter((model) => model.enabled && model.status === "active" && model.family === family)
     .filter((model) => !/-(ultra)?fast$/.test(model.id))
-    .sort((a, b) => version(b) - version(a) || b.time.released - a.time.released)[0];
+    .sort((a, b) => version(b).localeCompare(version(a), "en", { numeric: true }) || b.time.released - a.time.released)[0];
 }
 
 export default {
