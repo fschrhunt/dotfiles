@@ -10,17 +10,22 @@ fail() { echo "FAIL: $*"; exit 1; }
 agents="$HOME/.claude/skills $HOME/.codex/skills $HOME/.config/opencode/skills"
 lock=$HOME/.config/kit/skills.lock
 
-# Local skills and shared files reach every agent; real files and foreign skills stay.
+# Local skills and instruction files reach every agent; real files and foreign skills stay.
 mkdir -p "$HOME/.config/kit/skills/mine" "$HOME/.config/kit/hooks" "$HOME/.claude/skills/theirs" "$HOME/.codex"
 echo mine >"$HOME/.config/kit/skills/mine/SKILL.md"
-echo instructions >"$HOME/.config/kit/AGENTS.md"
+echo claude >"$HOME/.config/kit/claude.md"
+echo codex >"$HOME/.config/kit/codex.md"
+echo opencode >"$HOME/.config/kit/opencode.md"
 echo hook >"$HOME/.config/kit/hooks/worktree"
 echo real >"$HOME/.codex/AGENTS.md"
-"$kit" sync 2>/dev/null # warns about the real AGENTS.md
+"$kit" sync 2>/dev/null # warns about the real codex instructions
 for d in $agents; do [ -f "$d/mine/SKILL.md" ] || fail "mine not linked in $d"; done
-[ "$(cat "$HOME/.claude/CLAUDE.md")" = instructions ] || fail "CLAUDE.md not linked"
+[ "$(cat "$HOME/.claude/CLAUDE.md")" = claude ] || fail "CLAUDE.md not linked"
 [ "$(cat "$HOME/.codex/AGENTS.md")" = real ] || fail "real AGENTS.md overwritten"
+[ "$(cat "$HOME/.config/opencode/AGENTS.md")" = opencode ] || fail "opencode instructions not linked"
 rm "$HOME/.codex/AGENTS.md"
+"$kit" sync 2>/dev/null
+[ "$(cat "$HOME/.codex/AGENTS.md")" = codex ] || fail "codex instructions not linked"
 [ -d "$HOME/.claude/skills/theirs" ] || fail "foreign skill removed"
 
 # A GitHub skill comes from its pinned commit, not the latest one.

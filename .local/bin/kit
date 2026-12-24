@@ -53,9 +53,9 @@ skill_dirs() {
 # Shared files, as "path-in-kit agent-path".
 file_links() {
   cat <<EOF
-AGENTS.md $HOME/.claude/CLAUDE.md
-AGENTS.md $HOME/.codex/AGENTS.md
-AGENTS.md $HOME/.config/opencode/AGENTS.md
+claude.md $HOME/.claude/CLAUDE.md
+codex.md $HOME/.codex/AGENTS.md
+opencode.md $HOME/.config/opencode/AGENTS.md
 hooks/worktree $HOME/.claude/hooks/worktree
 hooks/worktree $HOME/.codex/hooks/worktree
 EOF

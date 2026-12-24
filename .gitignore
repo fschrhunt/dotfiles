@@ -34,7 +34,9 @@
 # kit: shared agent files. GitHub skills in skills.lock are downloaded by `kit sync`, not tracked.
 !/.config/kit/
 /.config/kit/*
-!/.config/kit/AGENTS.md
+!/.config/kit/claude.md
+!/.config/kit/codex.md
+!/.config/kit/opencode.md
 !/.config/kit/hooks/
 !/.config/kit/skills.lock
 !/.config/kit/test

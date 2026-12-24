@@ -1,4 +1,4 @@
-# Global Agent Instructions
+# Claude Code instructions
 
 - Preserve unrelated changes: never revert or reformat code you weren't asked
 to touch.
@@ -24,6 +24,7 @@ A stale comment is worse than no comment.
 ## Git
 
 - In `~/dev`, read `~/dev/README.md` first and work in a worktree, never the main checkout.
+- Claude Code worktrees live in `.claude/worktrees/<name>` on branch `claude/<name>`.
 - Before the first push, run `worktree rename <name>` from the worktree. It renames the branch and
 its folder together, drops any agent prefix, and names the work for what the commits do. Move
 your session or shell to the new directory it prints. Never rename a branch that's already
