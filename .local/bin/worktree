@@ -60,8 +60,8 @@ clean_would() { CLEAN_WOULD=$((CLEAN_WOULD + 1)); echo "would remove $*"; }
 clean_removed() { CLEAN_REMOVED=$((CLEAN_REMOVED + 1)); echo "removed $*"; }
 clean_failed() { CLEAN_FAILED=$((CLEAN_FAILED + 1)); note "could not remove $*"; }
 
-# generator: print a short adjective-noun name like bright-fox, for an unnamed worktree, the way
-# OpenCode names one. The name is only a placeholder; use worktree rename once the work is known.
+# generator: print a short adjective-noun name like bright-fox for an unnamed worktree. The name
+# is only a placeholder; use worktree rename once the work is known.
 generator() {
   local adjectives=(bright calm clever cosmic crisp curious daring eager gentle golden happy
     hidden humble jolly keen lively lucky mellow merry nimble quiet rapid shiny silent snowy
@@ -382,7 +382,7 @@ rename_main() {
 # prune_agent_dirs TOP: remove empty per-agent worktree parents after their last worktree.
 prune_agent_dirs() {
   local top=$1 agent
-  for agent in claude codex opencode mini pair ask; do
+  for agent in claude codex opencode mini ask; do
     if [[ -d $top/.$agent/worktrees ]] && rmdir "$top/.$agent/worktrees" 2>/dev/null; then
       echo "removed empty $top/.$agent/worktrees"
     fi

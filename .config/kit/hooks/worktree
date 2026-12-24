@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # worktree: a PreToolUse hook for Bash, shared by Claude Code and Codex (kit links both to it).
-# Agent branch names (codex/*, opencode/*, pair/*, mini/* and claude/* from ~/.local/bin/worktree,
+# Agent branch names (codex/*, opencode/*, mini/* and claude/* from ~/.local/bin/worktree,
 # ask/* and native Claude worktree-* branches) are local placeholders,
 # so this blocks a `git push` from one: exit 2 with the reason on stderr. The push's directory is
 # `git -C DIR`, else a leading `cd DIR &&`, else the hook's cwd. Anything else, or any failure,
@@ -24,7 +24,7 @@ case $dir in
 esac
 branch=$(git -C "$dir" branch --show-current 2>/dev/null) || exit 0
 case $branch in
-  codex/* | opencode/* | pair/* | mini/* | ask/* | claude/* | worktree-*)
+  codex/* | opencode/* | mini/* | ask/* | claude/* | worktree-*)
     echo "Blocked: '$branch' is a local agent branch name. Before the first push, run 'worktree rename <name>' from the worktree to rename the branch and folder, then push again." >&2
     exit 2 ;;
 esac
