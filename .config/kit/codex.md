@@ -4,6 +4,13 @@
 to touch.
 - Never expose secrets.
 
+## Replies
+
+- Start with the answer or result, then anything you need from me.
+- Keep replies short: leave out background, process and side details unless
+they change what I should do.
+- Always say if something failed or wasn't checked.
+
 ## Working Style
 
 - Build complex things as simply as possible: fewer moving parts wins. No
