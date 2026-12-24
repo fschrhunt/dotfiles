@@ -91,7 +91,11 @@ fetch() {
   check_skill "$1" "$3"
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' EXIT
-  git clone -q --filter=blob:none --no-checkout "$2" "$tmp/repo"
+  local filter=--filter=blob:none
+  case $2 in
+    file://*) filter= ;;
+  esac
+  git clone -q $filter --no-checkout "$2" "$tmp/repo"
   [ "$3" = . ] || git -C "$tmp/repo" sparse-checkout set "$3"
   git -C "$tmp/repo" -c core.symlinks=false checkout -q "$4"
   [ -f "$tmp/repo/$3/SKILL.md" ] || die "no SKILL.md at $3 in $2"
