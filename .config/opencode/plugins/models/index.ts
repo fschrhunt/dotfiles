@@ -22,7 +22,7 @@ const isFree: Record<string, (model: any) => boolean> = {
 const families: Record<string, string[]> = {
   openai: ["gpt-astra", "gpt-sol", "gpt-terra", "gpt-luna"],
   opencode: ["deepseek-flash-free"],
-  "opencode-go": ["deepseek-flash", "glm", "glm-flash", "qwen-flash"],
+  "opencode-go": ["deepseek-flash", "glm-flash", "qwen-flash"],
 };
 
 const version = (model: any) => Number(model.id.match(/\d+(\.\d+)?/)?.[0] ?? 0);
@@ -50,11 +50,11 @@ export default {
         for (const family of names) {
           const model = newest(models, family);
           if (!model || editor.get(provider, family)) continue;
-          // Same name, so Desktop lists the two as one row; released a moment later, so it picks this one.
+          // Its own name, because Desktop merges models that share one and may then star the numbered model.
           editor.update(provider, family, (entry: any) =>
             Object.assign(entry, structuredClone(model), {
               modelID: model.modelID ?? model.id,
-              time: { ...model.time, released: model.time.released + 1 },
+              name: `${model.name} (latest)`,
             }),
           );
         }
