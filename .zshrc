@@ -39,7 +39,8 @@ autoload -Uz promptinit && promptinit
 prompt pure 2>/dev/null || PROMPT=$'❯ '
 
 # Use -w [name] for a separate checkout per agent. Leave --worktree to the agent.
-# All of them accept --pass for compatibility; without -w they launch in the current checkout.
+# Without -w they launch in the current directory, but not in a main checkout unless --here is
+# passed. Commands like `opencode auth` run anywhere.
 codex() { worktree codex "$@"; }
 # OpenCode reads its instructions from ~/.config/opencode/AGENTS.md; don't also load ~/.claude/CLAUDE.md,
 # which is the same file.
@@ -50,24 +51,7 @@ opencode() {
 mini() {
   OPENCODE_DISABLE_CLAUDE_CODE_PROMPT=1 worktree mini "$@"
 }
-# Route only -w before -- through worktree. Keep Claude's usual launch and trust scope otherwise.
-claude() {
-  local -a args
-  local arg passthrough=false
-  for arg in "$@"; do
-    if [[ $arg == -- ]]; then passthrough=true; fi
-    if [[ $arg == -w && $passthrough == false ]]; then
-      worktree claude "$@"
-      return
-    fi
-    if [[ $arg == --pass && $passthrough == false ]]; then continue; fi
-    args+=("$arg")
-  done
-  if [[ $PWD == $HOME/dev || $PWD == $HOME/dev/* ]]; then
-    worktree trust --quiet "$PWD" 2>/dev/null || true
-  fi
-  command claude "${args[@]}"
-}
+claude() { worktree claude "$@"; }
 
 # Interactive Rex tabs run Fish (with Pure; see ~/.config/fish/config.fish). zsh stays the login
 # shell, so agents and scripts get zsh, and Fish inherits the environment set up above.

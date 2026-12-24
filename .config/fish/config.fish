@@ -6,7 +6,8 @@ set -g fish_greeting
 
 if status is-interactive
     # Use -w [name] for a separate checkout per agent. Leave --worktree to the agent.
-    # All of them accept --pass for compatibility; without -w they launch in the current checkout.
+    # Without -w they launch in the current directory, but not in a main checkout unless --here is
+    # passed. Commands like `opencode auth` run anywhere.
     function codex
         worktree codex $argv
     end
@@ -29,27 +30,8 @@ if status is-interactive
         eval (string replace -r "='\.\." "='cd .." -- $line)
     end
 
-    # Route only -w before -- through worktree. Keep Claude's usual launch and trust scope otherwise.
     function claude
-        set -l args
-        set -l passthrough false
-        for arg in $argv
-            if test "$arg" = --
-                set passthrough true
-            end
-            if test "$arg" = -w; and test "$passthrough" = false
-                worktree claude $argv
-                return $status
-            end
-            if test "$arg" = --pass; and test "$passthrough" = false
-                continue
-            end
-            set -a args "$arg"
-        end
-        if test "$PWD" = "$HOME/dev"; or string match -q -- "$HOME/dev/*" "$PWD"
-            worktree trust --quiet "$PWD" 2>/dev/null
-        end
-        command claude $args
+        worktree claude $argv
     end
 
     # eza for the zsh listing aliases (fish only; eza rejects ls's -F/-C, so plain ls stays ls).

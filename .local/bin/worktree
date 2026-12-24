@@ -3,7 +3,7 @@
 # run it in <repo>/.<agent>/worktrees/<name> on branch <agent>/<name>, based on the latest
 # <remote>/<primary> (or --base REF). The same name reopens the worktree, not the agent session;
 # use the agent's own resume flags for that. Without a name, generator makes a short pair of words.
-# ~/.zshrc and Fish route codex, opencode, mini and Claude's -w here. The <agent>/ prefix marks local
+# ~/.zshrc and Fish route claude, codex, opencode and mini here. The <agent>/ prefix marks local
 # work; each agent's `worktree` hook asks agents to run worktree rename before their first push.
 #
 # worktree rename [--from DIR] NEW: rename a worktree and its branch together to NEW. Run it inside
@@ -27,7 +27,9 @@
 # OpenCode has no workspace trust store: its permissions already control what it may do.
 #
 # Without -w the agent runs in the current directory. Starting one in a main checkout is refused
-# unless --here is passed for a deliberate look. --pass is accepted for compatibility. With -w, the
+# unless --here is passed for a deliberate look. Commands that only manage the program, such as
+# `opencode auth` or `claude mcp` (see manages_only), run anywhere.
+# --pass is accepted for compatibility. With -w, the
 # main checkout must be on its primary branch and the base is that branch; use worktree sync first,
 # or --base REF to start from an explicit ref (--base HEAD stacks on the current checkout).
 # A script, not a shell function, so agents' shells (which drop _-prefixed functions) can run it.
@@ -1085,6 +1087,23 @@ trust_main() {
   fi
 }
 
+# manages_only AGENT COMMAND: whether COMMAND only manages AGENT (logins, settings, updates, saved
+# state) and starts no agent, so the main checkout guard, trust and locks don't apply. A command
+# missing here is treated as a launch, so new ones stay guarded until added.
+manages_only() {
+  case $1:$2 in
+    claude:accept-program | claude:auth | claude:auto-mode | claude:doctor | claude:install | \
+      claude:logs | claude:mcp | claude:plugin | claude:plugins | claude:purge | claude:rm | \
+      claude:setup-token | claude:stop | claude:kill | claude:update | claude:upgrade) ;;
+    codex:login | codex:logout | codex:mcp | codex:plugin | codex:completion | codex:doctor | \
+      codex:features | codex:update | codex:help) ;;
+    opencode:pair | opencode:auth | opencode:service | opencode:models | opencode:mcp | \
+      opencode:plugin | opencode:session | opencode:stats | opencode:machine | opencode:debug | \
+      opencode:reload | opencode:serve | opencode:upgrade | opencode:update | opencode:uninstall) ;;
+    *) return 1 ;;
+  esac
+}
+
 # Command forms that do not launch an agent.
 case ${1:-} in
   generator)
@@ -1168,9 +1187,14 @@ done
 if ! $worktree; then
   cwd=$PWD
   info=no
+  if manages_only "$agent" "${args[0]:-}"; then
+    $prepare || exec "$agent" "${args[@]}"
+    info=yes
+  fi
   for arg in ${args[@]+"${args[@]}"}; do
     case $arg in
       --help | -h | --version | -V) info=yes ;;
+      -v) [[ $agent != claude ]] || info=yes ;;
     esac
   done
   top=$(main_checkout "$cwd" 2>/dev/null) || top=
@@ -1188,7 +1212,10 @@ if ! $worktree; then
         note "$agent: launching in the main checkout on '${branch:-detached HEAD}'; expected '$primary'"
       fi
     fi
-    trust_agent "$agent" "$top" || true
+    # Claude asks before trusting a repository outside ~/dev, which may not be the user's own.
+    if [[ $info == no ]] && [[ $agent != claude || $top == "$HOME/dev/"* ]]; then
+      trust_agent "$agent" "$top" || true
+    fi
   fi
   if $prepare; then
     printf '%s\0' "$(pwd -P)"

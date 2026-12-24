@@ -22,7 +22,8 @@ get a short placeholder such as `bright-fox`.
 - `--no-fetch` skips the fetch; if it fails, the helper says so and uses cached refs.
 
 Without `-w`, the agent runs in the current directory. Starting one in a main checkout is refused
-unless `--here` is passed. With `-w`, the main checkout must be on its primary branch; run
+unless `--here` is passed. Commands that start no agent, such as `opencode auth` or `claude mcp`,
+run anywhere. With `-w`, the main checkout must be on its primary branch; run
 `worktree sync` or pass `--base REF` first.
 
 ## If you are an agent
