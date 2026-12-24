@@ -447,7 +447,7 @@ clean_repo() {
       clean_keep "$path${branch:+ ($branch)} · in use (locked)"
       continue
     fi
-    if git -C "$top" worktree list --porcelain | grep -Fq "worktree $path/"; then
+    if git -C "$top" worktree list --porcelain | grep -F "worktree $path/" >/dev/null; then
       clean_keep "$path · contains a nested worktree"
       continue
     fi
