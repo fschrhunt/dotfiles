@@ -1,7 +1,8 @@
 /**
- * models: keeps only the free models of OpenCode API (`opencode`) and OpenRouter in OpenCode's
- * model list. Every other provider, OpenCode Go included, is left alone. OpenCode's background
- * service picks up changes to this file on its own.
+ * models: tidies OpenCode's model list. Keeps only the free models of OpenCode API (`opencode`) and
+ * OpenRouter, and adds entries that always mean the newest model of a family, made to be
+ * favorites. Everything else is left alone. OpenCode's background service picks up changes to this
+ * file on its own.
  */
 
 /**
@@ -14,12 +15,50 @@ const isFree: Record<string, (model: any) => boolean> = {
   openrouter: (model) => model.id.endsWith(":free") || model.id === "openrouter/free",
 };
 
+/**
+ * Families, by provider, that get an entry for their newest model: `openai/gpt-sol` is the newest
+ * GPT Sol. Claude needs none, its `opus`, `sonnet`, `haiku` and `fable` already work this way.
+ */
+const families: Record<string, string[]> = {
+  openai: ["gpt-astra", "gpt-sol", "gpt-terra", "gpt-luna"],
+  opencode: ["deepseek-flash-free"],
+  "opencode-go": ["deepseek-flash", "glm", "glm-flash", "qwen-flash"],
+};
+
+const version = (model: any) => Number(model.id.match(/\d+(\.\d+)?/)?.[0] ?? 0);
+
+/**
+ * The highest version in `family`, then the latest release. Models the account can't use, betas and
+ * faster, pricier tiers don't count.
+ */
+function newest(models: any[], family: string) {
+  return models
+    .filter((model) => model.enabled && model.status === "active" && model.family === family)
+    .filter((model) => !/-(ultra)?fast$/.test(model.id))
+    .sort((a, b) => version(b) - version(a) || b.time.released - a.time.released)[0];
+}
+
 export default {
   id: "models",
   async setup(ctx: any) {
     await ctx.model.transform((editor: any) => {
       for (const [provider, free] of Object.entries(isFree))
         for (const model of [...editor.list(provider)]) if (!free(model)) editor.remove(provider, model.id);
+
+      for (const [provider, names] of Object.entries(families)) {
+        const models = [...editor.list(provider)];
+        for (const family of names) {
+          const model = newest(models, family);
+          if (!model || editor.get(provider, family)) continue;
+          // Same name, so Desktop lists the two as one row; released a moment later, so it picks this one.
+          editor.update(provider, family, (entry: any) =>
+            Object.assign(entry, structuredClone(model), {
+              modelID: model.modelID ?? model.id,
+              time: { ...model.time, released: model.time.released + 1 },
+            }),
+          );
+        }
+      }
     });
   },
 };
