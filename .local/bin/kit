@@ -12,7 +12,7 @@
 # skill runs only when the user invokes it: Claude Code and OpenCode read
 # `disable-model-invocation: true` in SKILL.md, and Codex reads `allow_implicit_invocation: false`
 # in agents/openai.yaml. OpenCode offers skills as @name and only commands as /name, so there a
-# manual skill's SKILL.md is also linked as a command.
+# manual skill is linked as a command instead of a skill.
 # `kit add` and `kit remove` commit and push the lock, then run `kit sync` on the other hosts
 # over SSH. A host that is offline catches up the next time `kit sync` runs there.
 #
@@ -29,13 +29,14 @@ kit=$HOME/.config/kit
 lock=$kit/skills.lock
 fetched=$kit/.fetched # per skill: the lock fields it was downloaded with
 hosts="fat mac mini"
+opencode=$HOME/.config/opencode
 export GIT_ALLOW_PROTOCOL=https:file GIT_TERMINAL_PROMPT=0
 
 usage() {
   cat <<'EOF'
 usage: kit add [--manual] <url>  install or update a GitHub skill everywhere;
                                  url is https://github.com/OWNER/REPO/tree/REF/PATH;
-                                 --manual: run only when invoked as /name
+                                 --manual: only you can run it, as /name ($name in Codex)
        kit remove <name>         uninstall a GitHub skill everywhere
        kit list                  list skills and their sources
        kit sync                  bring this machine in line with ~/.config/kit
@@ -48,7 +49,7 @@ die() { warn "$*"; exit 1; }
 
 # Where each agent looks for skills.
 skill_dirs() {
-  printf '%s\n' "$HOME/.claude/skills" "$HOME/.codex/skills" "$HOME/.config/opencode/skills"
+  printf '%s\n' "$HOME/.claude/skills" "$HOME/.codex/skills" "$opencode/skills"
 }
 
 # Shared files, as "path-in-kit agent-path".
@@ -56,7 +57,7 @@ file_links() {
   cat <<EOF
 claude.md $HOME/.claude/CLAUDE.md
 codex.md $HOME/.codex/AGENTS.md
-opencode.md $HOME/.config/opencode/AGENTS.md
+opencode.md $opencode/AGENTS.md
 hooks/worktree $HOME/.claude/hooks/worktree
 hooks/worktree $HOME/.codex/hooks/worktree
 EOF
@@ -75,6 +76,18 @@ locked() { [ -f "$lock" ] && awk -v n="$1" '$1 == n { print; found = 1 } END { e
 unlock() {
   awk -v n="$1" '$1 != n' "$lock" >"$lock.tmp"
   mv "$lock.tmp" "$lock"
+}
+
+# manual SKILL-DIR: whether only the user may run the skill.
+manual() { grep -qx 'disable-model-invocation: true' "$1/SKILL.md"; }
+
+# unlink_kit DIR: remove the links in DIR that point into the kit.
+unlink_kit() {
+  local entry
+  for entry in "$1"/*; do
+    [ -L "$entry" ] || continue
+    case $(readlink "$entry") in "$kit"/*) rm "$entry" ;; esac
+  done
 }
 
 # link TARGET PATH: point PATH at TARGET.
@@ -148,27 +161,19 @@ cmd_sync() {
     name=$(basename "$entry")
     locked "$name" >/dev/null || rm -rf "$kit/skills/$name" "$entry"
   done
+  unlink_kit "$opencode/commands"
   for dir in $(skill_dirs); do
+    unlink_kit "$dir"
     for skill in "$kit"/skills/*/; do
-      if [ -f "$skill/SKILL.md" ]; then
-        link "${skill%/}" "$dir/$(basename "$skill")"
+      skill=${skill%/}
+      [ -f "$skill/SKILL.md" ] || continue
+      name=$(basename "$skill")
+      if [ "$dir" = "$opencode/skills" ] && manual "$skill"; then
+        link "$skill/SKILL.md" "$opencode/commands/$name.md"
+      else
+        link "$skill" "$dir/$name"
       fi
     done
-    for entry in "$dir"/*; do
-      if [ -L "$entry" ] && [ ! -e "$entry" ]; then
-        case $(readlink "$entry") in "$kit"/*) rm "$entry" ;; esac
-      fi
-    done
-  done
-  dir=$HOME/.config/opencode/commands
-  for entry in "$dir"/*; do
-    [ -L "$entry" ] || continue
-    case $(readlink "$entry") in "$kit"/*) rm "$entry" ;; esac
-  done
-  for skill in "$kit"/skills/*/SKILL.md; do
-    if grep -qx 'disable-model-invocation: true' "$skill" 2>/dev/null; then
-      link "$skill" "$dir/$(basename "$(dirname "$skill")").md"
-    fi
   done
   while read -r name path; do
     link "$kit/$name" "$path"

@@ -53,6 +53,7 @@ grep -qx '  allow_implicit_invocation: false' "$HOME/.codex/skills/remote/agents
   fail "manual skill still implicit in Codex"
 commands=$HOME/.config/opencode/commands
 grep -qx v1 "$commands/remote.md" || fail "manual skill is not an OpenCode command"
+[ ! -e "$HOME/.config/opencode/skills/remote" ] || fail "manual skill is also an OpenCode skill"
 [ ! -e "$commands/mine.md" ] || fail "ordinary skill became an OpenCode command"
 
 # Leaving the lock removes it everywhere, and only it.

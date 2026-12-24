@@ -37,6 +37,6 @@ All three agents reach MCP servers through tap, and `kit mcp` runs tap: `kit mcp
 
 Everything shared lives in `~/.config/kit`: skills in `skills/`, each agent's instructions in
 `claude.md`, `codex.md` and `opencode.md`, and the worktree hook in `hooks/worktree`. The
-agents' folders only link to these files. To add a local skill, create `~/.config/kit/skills/NAME/SKILL.md` and run
+agents' folders only link to these files. OpenCode gets a manual skill as a command. To add a local skill, create `~/.config/kit/skills/NAME/SKILL.md` and run
 `kit sync`; to carry it to the other machines, allowlist it in `~/.gitignore` next to the
 other skills and commit it.
